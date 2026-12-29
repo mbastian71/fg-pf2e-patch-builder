@@ -46,6 +46,10 @@ Download `index.html` from the
    `extensions` folder of your Fantasy Grounds data folder (Launcher › Settings › *Data
    Folder*) and tick it when you load the campaign.
 
+**Optional:** if you use Claude or another AI assistant that supports MCP, the
+[pf2e-mcp](https://github.com/mbastian71/pf2e-mcp) server can suggest automation strings and compare spell damage by rank.
+Treat its answers as leads and check them against the rules text. Patch Builder doesn't need it.
+
 ## In Fantasy Grounds (host only)
 
 - On load and whenever a module is opened, every patch is written where the record's
