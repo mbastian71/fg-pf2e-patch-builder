@@ -11,7 +11,8 @@ One project = one campaign = one extension, built from several characters.
 
 ## Run
 
-Download `index.html` and open it in a browser. That one file is everything: nothing to install, and nothing is uploaded.
+Download `index.html` from the
+[latest release](https://github.com/mbastian71/fg-pf2e-patch-builder/releases/latest) and open it in a browser. That one file is everything: nothing to install, and nothing is uploaded.
 
 ## Workflow
 
