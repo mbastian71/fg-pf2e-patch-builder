@@ -57,6 +57,39 @@ local function call(f, ...)
 	return nil, tostring(vResult);
 end
 
+-- ── Ledger: which module records this extension has changed in this campaign ──
+-- A later version of the extension may no longer have a patch; without this list revert couldn't find its record.
+-- Campaign data, host only: pf2patch_records.<id> = path, owner (the extension's own command).
+
+local LEDGER = "pf2patch_records";
+
+local function ledgerEntries()
+	local aResult = {};
+	for _, node in pairs(call(DB.getChildren, LEDGER) or {}) do
+		if call(DB.getValue, node, "owner", "") == _tInfo.slash then
+			table.insert(aResult, { node = node, path = call(DB.getValue, node, "path", "") or "" });
+		end
+	end
+	return aResult;
+end
+
+local function ledgerAdd(tPaths)
+	for _, rEntry in ipairs(ledgerEntries()) do
+		tPaths[rEntry.path] = nil;
+	end
+	if not next(tPaths) then
+		return;
+	end
+	local nodeList = call(DB.createNode, LEDGER);
+	for sPath in pairs(nodeList and tPaths or {}) do
+		local node = call(DB.createChild, nodeList);
+		if node then
+			call(DB.setValue, node, "path", "string", sPath);
+			call(DB.setValue, node, "owner", "string", _tInfo.slash);
+		end
+	end
+end
+
 -- Every module record of one record type, as a list of { node, parent name }.
 -- The parent name is the class / ancestry / lookup record that holds a nested record.
 local function collectNodes(sType, aErrors)
@@ -496,6 +529,7 @@ local function applyAll(sOnlyModule)
 	local tIndex = buildIndex(aErrors);
 	local tCount = { written = 0, same = 0, missing = 0 };
 	local aMissing = {};
+	local tPatched = {};
 	for _, rPatch in ipairs(_aPatches) do
 		local aMatches = findMatches(tIndex, rPatch, sOnlyModule);
 		if #aMatches == 0 then
@@ -509,6 +543,7 @@ local function applyAll(sOnlyModule)
 			if sNoteErr then
 				table.insert(aErrors, rRec.path .. " (note): " .. sNoteErr);
 			end
+			tPatched[rRec.path] = true;
 			local sCurrent = hasValue(rPatch) and currentAutomation(rRec, rPatch) or nil;
 			if not hasValue(rPatch) then
 				if bNote then
@@ -529,6 +564,7 @@ local function applyAll(sOnlyModule)
 			end
 		end
 	end
+	ledgerAdd(tPatched);
 	return tCount, aErrors, aMissing;
 end
 
@@ -566,9 +602,12 @@ local function revertAll()
 	local aErrors = {};
 	local tIndex = buildIndex(aErrors);
 	local nReverted = 0;
+	local nClosed = 0;
 	local tDone = {};
+	local tKnown = {};
 	for _, rPatch in ipairs(_aPatches) do
 		for _, rRec in ipairs(findMatches(tIndex, rPatch)) do
+			tKnown[rRec.path] = true;
 			-- Applied: its value is set, or (note-only patch) its note is.
 			local bApplied = hasValue(rPatch) and currentAutomation(rRec, rPatch) == wantedValue(rPatch);
 			if not bApplied and type(rPatch.note) == "string" and trim(rPatch.note) ~= "" then
@@ -585,7 +624,23 @@ local function revertAll()
 			end
 		end
 	end
-	return nReverted, aErrors;
+	-- Records patched by an earlier version, whose patch this one no longer has.
+	for _, rEntry in ipairs(ledgerEntries()) do
+		if tKnown[rEntry.path] then
+			call(DB.deleteNode, rEntry.node);
+		elseif call(DB.findNode, rEntry.path) then
+			local _, sErr = call(DB.revert, rEntry.path);
+			if sErr then
+				table.insert(aErrors, rEntry.path .. ": " .. sErr);
+			else
+				nReverted = nReverted + 1;
+				call(DB.deleteNode, rEntry.node);
+			end
+		else
+			nClosed = nClosed + 1; -- its module isn't open: stays in the ledger
+		end
+	end
+	return nReverted, aErrors, nClosed;
 end
 
 local function listAll()
@@ -806,10 +861,13 @@ function onSlashCommand(_, sParams)
 	elseif sCmd == "chars apply" then
 		charsCommand(true);
 	elseif sCmd == "revert" then
-		local nReverted, aErrors = revertAll();
+		local nReverted, aErrors, nClosed = revertAll();
 		_bSuspended = true;
 		local s = string.format("reverted %d records, %d errors. Auto-apply paused until /%s apply or reload.",
 			nReverted, #aErrors, _tInfo.slash);
+		if nClosed > 0 then
+			s = s .. string.format(" %d more are in modules that aren't open: open those and revert again.", nClosed);
+		end
 		log(s);
 		chat(s);
 		for _, sErr in ipairs(aErrors) do

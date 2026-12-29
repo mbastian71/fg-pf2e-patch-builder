@@ -3,7 +3,7 @@
 A web page that repairs wrong or missing automation in the Pathfinder Second Edition ruleset (`PFRPG2`) of Fantasy Grounds
 Unity. It reads your character exports, shows the `automation` strings and spell actions on them, lets you correct them, and
 saves the corrections as an extension (`.ext`). On the GM's machine, the extension writes them onto the matching library records
-while the campaign runs. Your module files stay unchanged, and `/pf2patch revert` undoes everything.
+while the campaign runs. Your module files stay unchanged, and `/pf2patch revert` undoes the changes to the library.
 
 One project = one campaign = one extension, built from several characters.
 
@@ -46,6 +46,9 @@ Download `index.html` from the
    `extensions` folder of your Fantasy Grounds data folder (Launcher › Settings › *Data
    Folder*) and tick it when you load the campaign.
 
+A note alone, or changed match settings, never touch the record's automation. Ticking **Include in patch** without an edit exports the
+version from the sheet.
+
 **Optional:** if you use Claude or another AI assistant that supports MCP, the
 [pf2e-mcp](https://github.com/mbastian71/pf2e-mcp) server can suggest automation strings and compare spell damage by rank.
 Treat its answers as leads and check them against the rules text. Patch Builder doesn't need it.
@@ -60,7 +63,9 @@ Treat its answers as leads and check them against the rules text. Patch Builder 
 - `/pf2patch revert` runs `DB.revert` on patched records and pauses auto-apply until
   `apply` or a reload. **Revert before disabling the extension**: FG keeps the
   patched values in `campaigns/<c>/moduledb/<module>.xml`. Revert drops *all* local
-  edits on those records, not just automation.
+  edits on those records, not just automation. It also covers records from an earlier version of the extension whose patch you have
+  removed since: revert, then `apply`. Their modules must be open. (Extensions exported with version 0.1.0 didn't keep that list yet: run their
+  `revert` before you replace them.)
 - `/pf2patch_<campaign> …` is the same command under a per-campaign name. If two
   patch extensions are enabled, the last one loaded owns `/pf2patch`.
 
@@ -78,7 +83,8 @@ existing characters, either re-add the entry, or:
   seen in the exports. Anything else is reported as "skipped, custom automation". It
   only updates the stored string. It does not re-run the automation (no new
   proficiencies or effects), so apply those by hand or re-add the entry. It never
-  runs automatically.
+  runs automatically. Table notes are added to all matching copies, customised ones included. `revert` only covers library records,
+  not character sheets.
 
 ## Limits
 

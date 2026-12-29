@@ -35,7 +35,7 @@ spell() { set -e
   luac -p "$out/spell/spell_patch_data.lua"
   for l in "${luas[@]}"; do "$l" tests/spell_runtime_test.lua patch_runtime.lua "$out/spell/spell_fixture.lua" "$out/spell/spell_patch_data.lua"; done
 }
-note() { set -e; for l in "${luas[@]}"; do "$l" tests/note_runtime_test.lua patch_runtime.lua; done; }
+note() { set -e; for l in "${luas[@]}"; do for t in note ledger; do "$l" "tests/${t}_runtime_test.lua" patch_runtime.lua; done; done; }
 proposals() { node tests/proposals_ui_test.mjs "$out/proposals" tests/proposals.json "$out/chars/Alice.xml"; }
 
 parts=(ui standalone spell note proposals); pids=()

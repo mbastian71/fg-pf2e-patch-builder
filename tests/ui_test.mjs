@@ -161,6 +161,51 @@ const n2 = await tabCounts(page2);
 check(JSON.stringify({ ...n2, export: 0, health: 0 }) === JSON.stringify({ ...all, export: 0, health: 0 }), `reopened project has the same entries: ${JSON.stringify(n2)}`);
 check(n2.export === Object.values(proj.patches).filter(p => p.include).length && (await page2.inputValue('#campaign')) === 'Test Campaign',
   `project reopened: ${n2.export} patches, campaign kept`);
+
+// 6. A note alone must not carry automation; ticking "include" takes the sheet's version; emoji stay valid XML
+const page3 = await freshPage();
+const asked = [];
+page3.removeAllListeners('dialog');
+let answer = false;
+page3.on('dialog', d => { asked.push(d.message()); return answer ? d.accept() : d.dismiss(); });
+await page3.setInputFiles('#in-chars', files[0]);
+await page3.waitForSelector('.char-pill');
+const data = () => page3.evaluate(() => genPatchData(extSettings()).split('local aPatches')[1]);
+const withAuto = await page3.evaluate(() => { const r = [...rows.values()].find(r => r.tab === 'feat' && charAuto(r)); return { key: r.key, name: r.name, auto: charAuto(r) }; });
+const pickRow = async name => { await page3.click('[data-tab=feat]'); await page3.fill('#f-search', name); await page3.click('#list tbody tr'); };
+await pickRow(withAuto.name);
+await page3.evaluate(() => { $('e-module').closest('details').open = true; });
+await page3.fill('#e-module', 'Some Module');
+check(!(await data()).includes('recordtype'), 'changed match settings alone export nothing');
+await page3.fill('#e-note', 'Mind the range');
+let out = await data();
+check(out.includes('note = "Mind the range"') && !/automation =|actions =/.test(out), 'a note alone exports only the note');
+check((await page3.inputValue('#e-auto')) === withAuto.auto, 'the editor still shows the automation of the sheet');
+await page3.fill('#e-note', '');
+await page3.uncheck('#e-include');
+await page3.check('#e-include');
+check((await data()).includes('automation = '), 'ticking "include" without a note exports the version of the sheet');
+const spellName = await page3.evaluate(() => { const r = [...rows.values()].find(r => r.rt === 'spell' && (charActions(r) || []).length); return r && r.recName; });
+if (spellName) {
+  await page3.click('[data-tab=spell]'); await page3.fill('#f-search', spellName); await page3.click('#list tbody tr');
+  await page3.fill('#e-note', 'Spell note');
+  out = await data();
+  check(out.includes('note = "Spell note"') && !/actions =/.test(out), 'a spell note leaves the actions alone');
+}
+check(await page3.evaluate(() => xmlEsc('a😀ü') === 'a&#128512;&#252;'), 'emoji in the extension name give valid XML');
+// Unsaved work is not thrown away without asking; a damaged file changes nothing
+await page3.setInputFiles('#in-project', projPath);
+await page3.waitForTimeout(200);
+check(asked.length === 1 && (await page3.$$('.char-pill')).length === 1, `opening a project asks first: ${asked[0]}`);
+answer = true;
+const bad = path.join(outDir, 'bad.json');
+fs.writeFileSync(bad, JSON.stringify({ format: 'pf2e-patch-builder', chars: [{ name: 'X' }], patches: {} }));
+await page3.setInputFiles('#in-project', bad);
+await page3.waitForTimeout(200);
+check((await page3.$$('.char-pill')).length === 1 && await page3.evaluate(() => dirty), 'a damaged project file leaves the present project alone');
+await page3.setInputFiles('#in-project', projPath);
+await page3.waitForFunction(n => document.querySelectorAll('.char-pill').length === n, files.length);
+check(true, 'after a yes the project opens');
 await page2.click('#btn-theme');
 
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
