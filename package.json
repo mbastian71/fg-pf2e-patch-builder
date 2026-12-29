@@ -1,0 +1,7 @@
+{
+  "name": "fg-pf2e-patch-builder",
+  "private": true,
+  "description": "Test dependency only; the page itself needs nothing.",
+  "scripts": { "test": "tests/run.sh" },
+  "devDependencies": { "playwright-core": "^1.61.1" }
+}

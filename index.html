@@ -1,0 +1,2741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patch Builder</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%231a1a2e'/%3E%3Ctext x='50' y='72' font-size='62' text-anchor='middle' fill='%23c9b8ff'%3E%E2%97%86%3C/text%3E%3C/svg%3E">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+/* Dark by default, plus a light variant. */
+:root {
+  --bg: #0d0d14; --surface: #15151f; --surface-2: #1b1b28; --surface-3: #24243340; --elevated: #1a1a27;
+  --border: rgba(163,153,214,0.13); --border-strong: rgba(163,153,214,0.24);
+  --text: #e8e6f2; --muted: #a8a4c0; --faint: #706d88;
+  --violet: #b9a0ff; --violet-deep: #6d4bc4; --gold: #e8b968; --blue: #8ccbf3; --green: #8fe3ac; --red: #ff9b9b;
+  --font-display: 'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;
+  --font-body: ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --font-mono: 'Cascadia Code','Fira Code','JetBrains Mono',ui-monospace,Menlo,monospace;
+  --radius: 12px; --radius-sm: 8px; --ring: 0 0 0 3px rgba(167,139,250,0.38);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg: #f7f6fb; --surface: #ffffff; --surface-2: #f0eef8; --surface-3: #e9e5f740; --elevated: #ffffff;
+  --border: rgba(60,45,120,0.14); --border-strong: rgba(60,45,120,0.28);
+  --text: #1d1b29; --muted: #57536e; --faint: #8a86a0;
+  --violet: #5b3db8; --violet-deep: #4a2fa0; --gold: #8a5a00; --blue: #1d5f8a; --green: #1f7a42; --red: #b42323;
+  --chip-l: 40%; color-scheme: light;
+} }
+:root[data-theme="light"] {
+  --bg: #f7f6fb; --surface: #ffffff; --surface-2: #f0eef8; --surface-3: #e9e5f740; --elevated: #ffffff;
+  --border: rgba(60,45,120,0.14); --border-strong: rgba(60,45,120,0.28);
+  --text: #1d1b29; --muted: #57536e; --faint: #8a86a0;
+  --violet: #5b3db8; --violet-deep: #4a2fa0; --gold: #8a5a00; --blue: #1d5f8a; --green: #1f7a42; --red: #b42323;
+  --chip-l: 40%; color-scheme: light;
+}
+body { font-family: var(--font-body); background: var(--bg); color: var(--text); font-size: 14px; min-height: 100vh; }
+:focus-visible { outline: none; box-shadow: var(--ring); border-radius: 4px; }
+header { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding: .7rem 1rem;
+  background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; }
+header h1 { font-family: var(--font-display); color: var(--violet); font-size: 1.25rem; margin-right: .4rem; }
+header .spacer { flex: 1; }
+input[type=text], input:not([type]), select, textarea {
+  font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: .35rem .55rem; }
+input:hover, select:hover, textarea:hover { border-color: var(--border-strong); }
+textarea { font-family: var(--font-mono); font-size: 13px; width: 100%; min-height: 7rem; resize: vertical; }
+.btn { font: inherit; font-weight: 550; padding: .38rem .9rem; border-radius: var(--radius-sm); cursor: pointer;
+  border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); }
+.btn:hover { border-color: var(--violet); }
+.btn-primary { background: var(--violet-deep); border-color: var(--violet-deep); color: #fff; }
+.btn-small { padding: .15rem .5rem; font-size: 12px; }
+#chars { display: flex; flex-wrap: wrap; gap: .4rem; padding: .6rem 1rem; border-bottom: 1px solid var(--border); align-items: center; }
+#chars .hint { color: var(--muted); }
+.char-pill { display: inline-flex; gap: .35rem; align-items: center; padding: .2rem .3rem .2rem .6rem;
+  border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border); }
+.char-pill small { color: var(--faint); }
+.char-pill[data-pick] { cursor: pointer; }
+.char-pill[data-pick]:hover { border-color: var(--border-strong); }
+.char-pill.active { border-color: var(--violet); box-shadow: inset 0 0 0 1px var(--violet); background: var(--surface); }
+#btn-fixall:disabled, #btn-gen:disabled { opacity: .6; cursor: progress; }
+.char-pill button { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 15px; padding: 0 .3rem; }
+.char-pill button:hover { color: var(--red); }
+.chip { display: inline-block; padding: 0 .4rem; border-radius: 99px; font-size: 11px; line-height: 1.6;
+  border: 1px solid currentColor; margin: 1px 2px 1px 0; white-space: nowrap; }
+nav#tabs { display: flex; flex-wrap: wrap; gap: .2rem; padding: .5rem 1rem 0; border-bottom: 1px solid var(--border); }
+nav#tabs button { font: inherit; border: none; background: none; color: var(--muted); padding: .45rem .75rem;
+  cursor: pointer; border-bottom: 2px solid transparent; }
+nav#tabs button.active { color: var(--violet); border-bottom-color: var(--violet); }
+nav#tabs button .n { color: var(--faint); font-size: 12px; margin-left: .2rem; }
+#filters { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding: .6rem 1rem; color: var(--muted); }
+#filters input[type=text] { min-width: 14rem; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); gap: 1rem; padding: 0 1rem 2rem; }
+@media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+#list { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; position: sticky; top: 0; background: var(--bg); }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--surface-3); }
+tbody tr.sel { background: var(--surface-2); box-shadow: inset 3px 0 var(--violet); }
+th[data-sort] { cursor: pointer; user-select: none; white-space: nowrap; }
+th[data-sort]:hover { color: var(--text); }
+th[data-sort] .dir { color: var(--violet); margin-left: .2rem; }
+th.cb, td.cb { width: 1.8rem; padding-right: 0; }
+td.cb input, th.cb input { width: 1rem; height: 1rem; cursor: pointer; accent-color: var(--violet); }
+#filters .keys { margin-left: auto; font-size: 12px; color: var(--faint); }
+#filters kbd { font: 11px var(--font-mono); border: 1px solid var(--border-strong); border-radius: 3px; padding: 0 .25rem; }
+td.auto { font-family: var(--font-mono); font-size: 12px; color: var(--muted); max-width: 26rem; word-break: break-word; }
+#list td.auto { min-width: 16rem; }
+#list td.auto .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+td.dim, .dim { color: var(--faint); }
+.st { font-size: 12px; white-space: nowrap; }
+.err, .error { color: var(--red); } .warn { color: var(--gold); } .info { color: var(--blue); } .ok { color: var(--green); }
+aside#editor { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 1rem; align-self: start; position: sticky; top: 4.5rem; max-height: calc(100vh - 5.5rem); overflow: auto; }
+aside h2 { font-family: var(--font-display); font-size: 1.15rem; margin-bottom: .2rem; }
+aside label { display: block; color: var(--muted); font-size: 12px; margin: .6rem 0 .2rem; }
+aside label.inline { display: flex; gap: .4rem; align-items: center; font-size: 14px; color: var(--text); }
+aside input[type=text], aside select { width: 100%; }
+.issues { list-style: none; margin: .4rem 0; font-size: 13px; }
+.issues li { margin: .15rem 0; }
+.variant { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .4rem; margin: .3rem 0; }
+.variant code { display: block; font-family: var(--font-mono); font-size: 12px; word-break: break-word; margin: .2rem 0; }
+.variant.current { border-color: var(--violet); }
+table.ranks { font-size: 12px; margin: .3rem 0; border-collapse: collapse; }
+table.ranks td, table.ranks th { padding: .1rem .5rem; text-align: left; }
+table.ranks tr.diff td:nth-child(4) { color: var(--gold); }
+#gen-cat { margin-left: .2rem; }
+.action { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .4rem; margin: .3rem 0; }
+.action b { margin-right: .4rem; }
+table.lines { margin: .3rem 0; }
+table.lines td { padding: .15rem .3rem .15rem 0; white-space: nowrap; border: 0; }
+table.lines input, table.lines select { width: auto; font-family: var(--font-mono); font-size: 12px; padding: .1rem .2rem; }
+details.cheat { margin-top: .8rem; }
+details.cheat summary { cursor: pointer; color: var(--violet); }
+.snip { display: block; width: 100%; text-align: left; font: 12px var(--font-mono); background: none; border: none;
+  color: var(--text); padding: .15rem .2rem; cursor: pointer; border-radius: 4px; }
+.snip:hover { background: var(--surface-2); }
+.snip span { font-family: var(--font-body); color: var(--muted); margin-left: .4rem; }
+.note { color: var(--muted); font-size: 12px; margin: .4rem 0; line-height: 1.45; }
+.row-btns { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .7rem; }
+#export-form { display: grid; grid-template-columns: max-content 1fr; gap: .4rem .8rem; align-items: center; max-width: 46rem; margin: .5rem 0 1rem; }
+#export-form label { color: var(--muted); }
+pre { font-family: var(--font-mono); font-size: 12px; background: var(--surface-2); padding: .7rem; border-radius: var(--radius-sm); overflow: auto; max-height: 24rem; }
+h3 { font-family: var(--font-display); margin: 1rem 0 .4rem; }
+#drop-overlay { position: fixed; inset: 0; background: rgba(13,13,20,.75); display: none; align-items: center; justify-content: center;
+  color: #fff; font-size: 1.4rem; z-index: 50; border: 3px dashed var(--violet); }
+body.dragging #drop-overlay { display: flex; }
+#empty { padding: 3rem 1rem; text-align: center; color: var(--muted); line-height: 1.6; }
+/* Rules text: one button per source under the title; opens a reading panel */
+.sources { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin: .4rem 0 .2rem; font-size: 12px; color: var(--muted); }
+.sources button { font: inherit; font-size: 12px; padding: .1rem .55rem; border-radius: 99px; cursor: pointer;
+  border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); }
+.sources button:hover { border-color: var(--violet); }
+.sources button[data-kind="paid"] { border-color: var(--violet); }
+dialog#upd { margin: auto; width: min(44rem, calc(100vw - 2rem)); padding: 0; border: 1px solid var(--border-strong);
+  border-radius: var(--radius); background: var(--elevated); color: var(--text); }
+dialog#upd::backdrop { background: rgba(13,13,20,.45); }
+#upd header { display: flex; align-items: center; padding: .7rem 1rem .5rem; border-bottom: 1px solid var(--border); }
+#upd header h3 { margin: 0; }
+#upd header .spacer { flex: 1; }
+#upd .body { padding: .9rem 1.2rem 1.2rem; }
+#upd label.inline { display: flex; gap: .45rem; align-items: baseline; margin: .35rem 0; }
+#upd pre { margin-top: .8rem; max-height: 18rem; }
+dialog#rules { margin: auto; width: min(52rem, calc(100vw - 2rem)); max-height: min(80vh, 46rem); padding: 0; border: 1px solid var(--border-strong);
+  border-radius: var(--radius); background: var(--elevated); color: var(--text); }
+dialog#rules::backdrop { background: rgba(13,13,20,.45); }
+#rules header { position: sticky; top: 0; display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; padding: .7rem 1rem .5rem;
+  background: var(--elevated); border-bottom: 1px solid var(--border); z-index: 1; }
+#rules header h3 { margin: 0 .6rem 0 0; font-size: 1.1rem; }
+#rules header .spacer { flex: 1; }
+#rules header button[data-src] { font: inherit; font-size: 13px; border: none; background: none; color: var(--muted);
+  padding: .25rem .5rem; border-bottom: 2px solid transparent; cursor: pointer; }
+#rules header button[data-src].active { color: var(--violet); border-bottom-color: var(--violet); }
+#rules .body { padding: .9rem 1.2rem 1.2rem; font-size: 15px; line-height: 1.6; max-width: 70ch; }
+#rules .body p { margin: 0 0 .65rem; }
+#rules .body b, #rules .body strong { color: var(--text); }
+#rules .body h4 { font-family: var(--font-display); margin: .8rem 0 .3rem; }
+#rules .body hr { border: 0; border-top: 1px solid var(--border); margin: .8rem 0; }
+#rules .body ul { margin: 0 0 .65rem 1.2rem; }
+#rules .body .traits { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .5rem; }
+#rules .body .traits span { font-size: 12px; padding: .05rem .45rem; border-radius: 4px; background: var(--surface-2);
+  border: 1px solid var(--border-strong); letter-spacing: .02em; }
+#rules .body .stats { font-size: 14px; line-height: 1.55; }
+#rules .src-note { font-size: 12px; color: var(--faint); margin-top: .8rem; }
+#toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); background: var(--elevated); border: 1px solid var(--border-strong);
+  padding: .5rem 1rem; border-radius: var(--radius-sm); display: none; z-index: 60; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Patch Builder</h1>
+  <input type="text" id="campaign" placeholder="Campaign name" title="One project = one campaign = one extension">
+  <button class="btn btn-primary" id="btn-load">Add characters…</button>
+  <button class="btn" id="btn-open">Open project…</button>
+  <button class="btn" id="btn-save">Save project</button>
+  <button class="btn" id="btn-gen" hidden title="Load the party exports and generate override proposals">Generate…</button>
+  <select id="gen-cat" hidden title="Category to generate"><option value="spells">Spells</option></select>
+  <button class="btn btn-primary" id="btn-fixall" hidden title="Generate proposals for every category and include all of them">Fix everything</button>
+  <span class="spacer"></span>
+  <button class="btn" id="btn-update" hidden title="Get the latest Foundry data, re-read the FG modules, optionally refresh Archives of Nethys">Update data…</button>
+  <button class="btn" id="btn-theme" title="Switch light / dark theme" >Theme</button>
+  <input type="file" id="in-chars" accept=".xml" multiple hidden>
+  <input type="file" id="in-project" accept=".json" hidden>
+</header>
+<div id="chars"></div>
+<nav id="tabs"></nav>
+<div id="filters">
+  <input type="text" id="f-search" placeholder="Filter by name, automation…">
+  <select id="f-char" title="Show entries of one character (or click a character above)"></select>
+  <select id="f-book" title="Show entries from one rulebook"></select>
+  <label><input type="checkbox" id="f-issues"> issues only</label>
+  <label><input type="checkbox" id="f-patched"> in patch only</label>
+  <label><input type="checkbox" id="f-proposed"> proposals only</label>
+  <label title="Items not found in any rulebook, empty items, pre-Remaster copies, and scrolls or wands made from a spell"><input type="checkbox" id="f-custom"> not Remaster / made by hand</label>
+  <span class="keys" id="f-count"></span>
+  <span class="keys"><kbd>↑</kbd><kbd>↓</kbd> select · <kbd>Space</kbd> include / exclude</span>
+</div>
+<main>
+  <section id="list"></section>
+  <aside id="editor"><p class="note">Select an entry to review or edit its automation.</p></aside>
+</main>
+<div id="drop-overlay">Drop character XML exports or a project .json</div>
+<div id="toast"></div>
+<dialog id="upd" aria-labelledby="upd-title"><header><h3 id="upd-title">Update data</h3><span class="spacer"></span>
+  <button class="btn btn-small" id="upd-close">Close</button></header><div class="body">
+  <ul class="issues" id="upd-check"><li class="dim">Checking what changed…</li></ul>
+  <label class="inline"><input type="checkbox" id="upd-data" checked> Foundry, FG modules and audit <span class="dim">(runs setup.sh, a few minutes)</span></label>
+  <label class="inline"><input type="checkbox" id="upd-aon"> Clear the Archives of Nethys cache <span class="dim">(lookups are fetched again; the next Generate is slower)</span></label>
+  <div class="row-btns"><button class="btn btn-primary" id="upd-start">Start update</button></div>
+  <pre id="upd-log" hidden></pre></div></dialog>
+<dialog id="rules" aria-labelledby="rules-title"><header><h3 id="rules-title"></h3><span id="rules-tabs"></span><span class="spacer"></span>
+  <button class="btn btn-small" id="rules-close" aria-label="Close">Close</button></header><div class="body" id="rules-body"></div></dialog>
+
+<script type="text/plain" id="patch-runtime">-- Patch Builder runtime (static file, copied verbatim into every exported extension).
+-- Writes automation strings onto library (module) records at runtime. Host only.
+-- The generated scripts/patch_data.lua calls setup(aPatches, tInfo) from its onInit.
+-- Patched values persist per campaign in campaigns/<c>/moduledb/<module>.xml;
+-- /pf2patch revert undoes them with DB.revert.
+
+-- Where each patch record type lives in module data. Books exported as "client" modules (Battlecry!,
+-- Dark Archive, Treasure Vault, War of Immortals, Divine Mysteries, Rival Academies, Monster Core 2)
+-- keep feats, items, spells, backgrounds and lookup data at the root, not under reference.
+-- A string is a top-level
+-- path searched with DB.getChildrenGlobal; a pair { path, child } means the
+-- records are children of that list under each top-level record.
+local RECORD_SOURCES = {
+	feat = { "reference.feats", "feat" },
+	classfeature = { { "reference.classes", "classfeatures" }, { "class", "classfeatures" } },
+	lookupdata = { "reference.lookupdata", "lookupdata" },
+	lookupfeature = { { "reference.lookupdata", "lookupdata_features" }, { "lookupdata", "lookupdata_features" } },
+	racialtrait = { { "reference.races", "racialtraits" }, { "reference.ancestries", "racialtraits" }, { "ancestries", "racialtraits" } },
+	background = { "reference.backgrounds", "background" },
+	item = { "reference.equipment", "reference.weapon", "reference.armor", "reference.magicitems", "reference.newitems", "item" },
+	spell = { "reference.spells", "spell" },
+};
+
+-- Bookkeeping fields left out of the action signature (must match SIG_IGNORE in index.html).
+local SIG_IGNORE = { order = true, includeinminlist = true, applyusage = true, dataversion = true };
+
+local _aPatches = {};
+local _tInfo = { name = "PF2e Patches", slash = "pf2patch" };
+local _bSetup = false;
+local _bSuspended = false;
+
+local function trim(s)
+	return (string.gsub(tostring(s or ""), "^%s*(.-)%s*$", "%1"));
+end
+
+local function norm(s)
+	return string.lower(trim(s));
+end
+
+local function log(s)
+	Debug.console(_tInfo.name .. ": " .. s);
+end
+
+local function chat(s)
+	if ChatManager and ChatManager.SystemMessage then
+		ChatManager.SystemMessage(_tInfo.name .. ": " .. s);
+	else
+		Debug.chat(_tInfo.name .. ": " .. s);
+	end
+end
+
+local function call(f, ...)
+	local bOk, vResult = pcall(f, ...);
+	if bOk then
+		return vResult, nil;
+	end
+	return nil, tostring(vResult);
+end
+
+-- Every module record of one record type, as a list of { node, parent name }.
+-- The parent name is the class / ancestry / lookup record that holds a nested record.
+local function collectNodes(sType, aErrors)
+	local aNodes = {};
+	for _, vSource in ipairs(RECORD_SOURCES[sType] or {}) do
+		local sPath = vSource;
+		local sChild = nil;
+		if type(vSource) == "table" then
+			sPath = vSource[1];
+			sChild = vSource[2];
+		end
+		local tTop, sErr = call(DB.getChildrenGlobal, sPath);
+		if sErr then
+			table.insert(aErrors, sPath .. ": " .. sErr);
+		end
+		for _, nodeTop in pairs(tTop or {}) do
+			if sChild then
+				local sParent = call(DB.getValue, nodeTop, "name", "") or "";
+				local tSub = call(DB.getChildren, nodeTop, sChild);
+				for _, nodeSub in pairs(tSub or {}) do
+					table.insert(aNodes, { node = nodeSub, parent = sParent });
+				end
+			else
+				table.insert(aNodes, { node = nodeTop, parent = "" });
+			end
+		end
+	end
+	return aNodes;
+end
+
+-- Index: type -> lowercased name -> list of { node, path, module, parent }.
+-- Only records that live in a module are indexed; campaign records are left alone.
+local function buildIndex(aErrors)
+	local tIndex = {};
+	for _, rPatch in ipairs(_aPatches) do
+		local sType = rPatch.recordtype;
+		if not tIndex[sType] then
+			tIndex[sType] = {};
+			for _, rFound in ipairs(collectNodes(sType, aErrors)) do
+				local node = rFound.node;
+				local sModule = call(DB.getModule, node) or "";
+				if sModule ~= "" then
+					local sName = norm(call(DB.getValue, node, "name", "") or "");
+					if sName ~= "" then
+						tIndex[sType][sName] = tIndex[sType][sName] or {};
+						table.insert(tIndex[sType][sName], { node = node, path = call(DB.getPath, node) or "", module = sModule, parent = rFound.parent });
+					end
+				end
+			end
+		end
+	end
+	return tIndex;
+end
+
+-- Module filter: "|"-separated alternatives, each a module name or a book name. A book name also matches a
+-- module whose name or display name ends in "-<book>" or " <book>" ("Player Core" matches "Pathfinder 2 -
+-- Player Core" and "PF2-ORC-Player Core", not "Player Core 2"). Empty: any module.
+local function endsWithWord(s, sTail)
+	local n = #s - #sTail;
+	if n < 0 or string.sub(s, n + 1) ~= sTail then
+		return false;
+	end
+	local c = string.sub(s, n, n);
+	return n == 0 or c == "-" or c == " ";
+end
+
+local function moduleMatches(sModule, sWant)
+	if sWant == "" then
+		return true;
+	end
+	local aNames = { norm(sModule) };
+	local tInfo = Module and Module.getModuleInfo and call(Module.getModuleInfo, sModule);
+	if type(tInfo) == "table" and type(tInfo.displayname) == "string" then
+		table.insert(aNames, norm(tInfo.displayname));
+	end
+	for sPart in string.gmatch(sWant, "[^|]+") do
+		local sAlt = trim(sPart);
+		for _, sName in ipairs(aNames) do
+			if sAlt ~= "" and endsWithWord(sName, sAlt) then
+				return true;
+			end
+		end
+	end
+	return false;
+end
+
+local function findMatches(tIndex, rPatch, sOnlyModule)
+	local aResult = {};
+	local sWantModule = norm(rPatch.module);
+	local sWantParent = norm(rPatch.parent);
+	for _, rRec in ipairs((tIndex[rPatch.recordtype] or {})[norm(rPatch.name)] or {}) do
+		local sModule = norm(rRec.module);
+		if moduleMatches(rRec.module, sWantModule)
+				and (sWantParent == "" or norm(rRec.parent) == sWantParent)
+				and (not sOnlyModule or sModule == norm(sOnlyModule)) then
+			table.insert(aResult, rRec);
+		end
+	end
+	return aResult;
+end
+
+-- ── Spell actions ──
+-- A spell patch carries its action list as { f = { { name, type, value } }, l = { list = { ... } } }
+-- and the Patch Builder's signature of it (sig). nodeSig must produce the same signature
+-- from the database as treeSig in index.html does from an export.
+
+local function canonNumber(n)
+	n = tonumber(n) or 0;
+	if n == math.floor(n) then
+		return string.format("%d", n);
+	end
+	return string.format("%.14g", n);
+end
+
+local function canonDice(aDice)
+	local tCount = {};
+	local aTypes = {};
+	for _, v in ipairs(type(aDice) == "table" and aDice or {}) do
+		local sDie = v;
+		if type(v) == "table" then
+			sDie = v.type;
+		end
+		if type(sDie) == "string" and sDie ~= "" then
+			if not tCount[sDie] then
+				table.insert(aTypes, sDie);
+			end
+			tCount[sDie] = (tCount[sDie] or 0) + 1;
+		end
+	end
+	table.sort(aTypes);
+	local aParts = {};
+	for _, sDie in ipairs(aTypes) do
+		table.insert(aParts, tCount[sDie] .. sDie);
+	end
+	return table.concat(aParts, "+");
+end
+
+local function sortedChildren(node)
+	local aNames = {};
+	local tByName = {};
+	for sName, nodeChild in pairs(call(DB.getChildren, node) or {}) do
+		table.insert(aNames, sName);
+		tByName[sName] = nodeChild;
+	end
+	table.sort(aNames);
+	local aResult = {};
+	for _, sName in ipairs(aNames) do
+		table.insert(aResult, tByName[sName]);
+	end
+	return aResult;
+end
+
+local function nodeSig(node)
+	local aParts = {};
+	for _, nodeChild in ipairs(sortedChildren(node)) do
+		local sName = call(DB.getName, nodeChild) or "";
+		local sType = call(DB.getType, nodeChild) or "";
+		if sType == "node" then
+			local aItems = {};
+			for _, nodeItem in ipairs(sortedChildren(nodeChild)) do
+				table.insert(aItems, nodeSig(nodeItem));
+			end
+			if #aItems > 0 then
+				table.insert(aParts, sName .. "[" .. table.concat(aItems, "|") .. "]");
+			end
+		elseif not SIG_IGNORE[sName] then
+			local vValue = call(DB.getValue, nodeChild);
+			local s;
+			if sType == "dice" then
+				s = canonDice(vValue);
+			elseif sType == "number" then
+				s = canonNumber(vValue);
+			else
+				s = trim(vValue);
+			end
+			if s ~= "" and s ~= "0" then
+				table.insert(aParts, sName .. "=" .. s);
+			end
+		end
+	end
+	table.sort(aParts);
+	return "{" .. table.concat(aParts, ";") .. "}";
+end
+
+local function actionsSig(nodeRecord)
+	local aSigs = {};
+	local nodeActions = call(DB.getChild, nodeRecord, "actions");
+	if nodeActions then
+		for _, nodeAction in ipairs(sortedChildren(nodeActions)) do
+			table.insert(aSigs, nodeSig(nodeAction));
+		end
+	end
+	return table.concat(aSigs, "|");
+end
+
+-- Public for tests and other tools: the canonical signature of a record's actions.
+function getActionsSig(nodeRecord)
+	return actionsSig(nodeRecord);
+end
+
+-- Action fields that are numbers in every paid module. Exports made before the generators knew this carry
+-- them as strings; a string effectdcmod "0" puts "DC: 0" on every effect.
+local NUMBER_ACTION_FIELDS = { dmaxstat = true, durdicestatmax = true, durmult = true, effectdcmod = true,
+	gmonly = true, skilldcmod = true, showresulttext = true };
+
+local function writeTree(node, tTree)
+	for _, tField in ipairs(tTree.f or {}) do
+		local sType, vValue = tField[2], tField[3];
+		if sType == "string" and NUMBER_ACTION_FIELDS[tField[1]] and tonumber(vValue) then
+			sType, vValue = "number", tonumber(vValue);
+		end
+		DB.setValue(node, tField[1], sType, vValue);
+	end
+	local aLists = {};
+	for sList in pairs(tTree.l or {}) do
+		table.insert(aLists, sList);
+	end
+	table.sort(aLists);
+	for _, sList in ipairs(aLists) do
+		local nodeList = DB.createChild(node, sList);
+		for _, tItem in ipairs(tTree.l[sList]) do
+			writeTree(DB.createChild(nodeList), tItem);
+		end
+	end
+end
+
+local function writeActions(nodeRecord, aActions)
+	DB.deleteChildren(nodeRecord, "actions");
+	local nodeActions = DB.createChild(nodeRecord, "actions");
+	for _, tAction in ipairs(aActions) do
+		writeTree(DB.createChild(nodeActions), tAction);
+	end
+end
+
+-- Players tag spell copies, e.g. "*(S) (B) Force Barrage *". Must match stripSpellTags in index.html.
+local function stripSpellTags(s)
+	s = string.gsub(s or "", "^[%s%*]*", "");
+	local n;
+	repeat
+		s, n = string.gsub(s, "^%([^()][^()]?[^()]?%)%s*", "");
+	until n == 0;
+	s = string.gsub(s, "%s*%*+%s*$", "");
+	return trim(s);
+end
+
+-- ── The patched value: an automation string, or the signature of a spell's actions ──
+
+local function isActionPatch(rPatch)
+	return type(rPatch.actions) == "table";
+end
+
+-- Field patches: { { name, type, value }, ... } set on the record (e.g. damagetype, traits).
+local function isFieldPatch(rPatch)
+	return type(rPatch.fields) == "table" and not isActionPatch(rPatch) and type(rPatch.automation) ~= "string";
+end
+
+local function fieldText(sType, v)
+	if sType == "number" then
+		return canonNumber(v);
+	end
+	return trim(tostring(v or ""));
+end
+
+local function fieldsSig(rPatch, node)
+	local aParts = {};
+	for _, tField in ipairs(rPatch.fields) do
+		local v = tField[3];
+		if node then
+			v = call(DB.getValue, node, tField[1], nil);
+		end
+		table.insert(aParts, tField[1] .. "=" .. fieldText(tField[2], v));
+	end
+	return table.concat(aParts, ";");
+end
+
+local function wantedValue(rPatch)
+	if isActionPatch(rPatch) then
+		return rPatch.sig;
+	end
+	if isFieldPatch(rPatch) then
+		return fieldsSig(rPatch);
+	end
+	return rPatch.automation;
+end
+
+local function nodeValue(node, rPatch)
+	if isActionPatch(rPatch) then
+		return actionsSig(node);
+	end
+	if isFieldPatch(rPatch) then
+		return fieldsSig(rPatch, node);
+	end
+	return call(DB.getValue, node, "automation", "") or "";
+end
+
+local function writeFields(node, rPatch)
+	for _, tField in ipairs(rPatch.fields) do
+		DB.setValue(node, tField[1], tField[2], tField[3]);
+	end
+end
+
+local function writeValue(node, rPatch)
+	if isActionPatch(rPatch) then
+		return call(writeActions, node, rPatch.actions);
+	end
+	if isFieldPatch(rPatch) then
+		return call(writeFields, node, rPatch);
+	end
+	return call(DB.setValue, node, "automation", "string", rPatch.automation);
+end
+
+-- ── Notes: our own warning paragraph appended to the record's description (no rules text shipped) ──
+
+local NOTE_MARK = "[Table note]";
+
+local function xmlEscape(s)
+	return (string.gsub(s, "[&<>]", { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;" }));
+end
+
+local function noteParagraph(rPatch)
+	return "<p><b>" .. NOTE_MARK .. "</b> " .. xmlEscape(rPatch.note) .. "</p>";
+end
+
+-- Plain text of a formattedtext fragment: tags removed, entities decoded, whitespace collapsed.
+local function plainText(s)
+	s = string.gsub(s or "", "<[^>]*>", " ");
+	s = string.gsub(s, "&lt;", "<");
+	s = string.gsub(s, "&gt;", ">");
+	s = string.gsub(s, "&#160;", " ");
+	s = string.gsub(s, "&amp;", "&");
+	return trim(string.gsub(s, "%s+", " "));
+end
+
+-- Our note paragraphs in a description, however FG reformatted them on save (it moves spaces into
+-- the <b>, adds line breaks and indentation). Returns the description without them and their texts.
+local function splitNotes(sDesc)
+	local aNotes = {};
+	local nFrom = 1;
+	while true do
+		local nMark = string.find(sDesc, NOTE_MARK, nFrom, true);
+		if not nMark then
+			break;
+		end
+		local nStart = nil;
+		local nSearch = 1;
+		while true do
+			local n = string.find(sDesc, "<p", nSearch, true);
+			if not n or n > nMark then
+				break;
+			end
+			nStart = n;
+			nSearch = n + 1;
+		end
+		local _, nEnd = string.find(sDesc, "</p>", nMark, true);
+		if not nStart or not nEnd then
+			break;
+		end
+		table.insert(aNotes, plainText(string.sub(sDesc, nStart, nEnd)));
+		sDesc = string.sub(sDesc, 1, nStart - 1) .. string.sub(sDesc, nEnd + 1);
+		nFrom = nStart;
+	end
+	return sDesc, aNotes;
+end
+
+-- The text field the record window shows, per record type (checked against the paid data and the
+-- ruleset's record windows): spells show "effects", feats "effectsbenefits", class features, lookup
+-- records, ancestry traits and backgrounds "text", items "description". If that field is empty but
+-- "description" holds the text, the note goes to "description".
+local NOTE_FIELDS = { "description", "effects", "effectsbenefits", "text" };
+local NOTE_FIELD_BY_TYPE = {
+	spell = "effects", feat = "effectsbenefits", classfeature = "text", lookupdata = "text",
+	lookupfeature = "text", racialtrait = "text", background = "text", item = "description",
+};
+
+local function noteField(node, rPatch)
+	local sField = NOTE_FIELD_BY_TYPE[rPatch.recordtype] or "description";
+	if sField ~= "description" and trim(call(DB.getValue, node, sField, "") or "") == ""
+			and trim(call(DB.getValue, node, "description", "") or "") ~= "" then
+		return "description";
+	end
+	return sField;
+end
+
+local function noteIsSet(sDesc, rPatch)
+	local _, aNotes = splitNotes(sDesc or "");
+	return #aNotes == 1 and aNotes[1] == plainText(noteParagraph(rPatch));
+end
+
+-- Appends the patch's note once; replaces older or duplicated notes of ours. Returns true when it wrote.
+local function ensureNote(node, rPatch)
+	if type(rPatch.note) ~= "string" or trim(rPatch.note) == "" then
+		return false;
+	end
+	local sField = noteField(node, rPatch);
+	local bWrote = false;
+	-- Remove notes an older runtime put into the other text field.
+	for _, sOther in ipairs(NOTE_FIELDS) do
+		local sText = call(DB.getValue, node, sOther, "") or "";
+		if sOther ~= sField and string.find(sText, NOTE_MARK, 1, true) then
+			local sRest = string.gsub(splitNotes(sText), "%s+$", "");
+			call(DB.setValue, node, sOther, "formattedtext", sRest);
+			bWrote = true;
+		end
+	end
+	local sDesc = call(DB.getValue, node, sField, "") or "";
+	if noteIsSet(sDesc, rPatch) then
+		return bWrote;
+	end
+	local sRest = splitNotes(sDesc);
+	sRest = string.gsub(sRest, "%s+$", "");
+	local _, sErr = call(DB.setValue, node, sField, "formattedtext", sRest .. noteParagraph(rPatch));
+	return not sErr, sErr;
+end
+
+local function hasValue(rPatch)
+	return type(rPatch.automation) == "string" or (isActionPatch(rPatch) and type(rPatch.sig) == "string")
+		or (isFieldPatch(rPatch) and #rPatch.fields > 0);
+end
+
+local function currentAutomation(rRec, rPatch)
+	return nodeValue(rRec.node, rPatch);
+end
+
+-- Library values seen before this session overwrote them, per patch. Together with
+-- rPatch.original (the values the Patch Builder saw on the exported characters)
+-- these are the "pre-patch" values that /pf2patch chars apply may replace.
+local _tLibraryOld = {};
+
+local function rememberLibraryValue(rPatch, sValue)
+	_tLibraryOld[rPatch] = _tLibraryOld[rPatch] or {};
+	_tLibraryOld[rPatch][trim(sValue)] = true;
+end
+
+-- Write every patch whose record differs. Returns counts and the errors.
+local function applyAll(sOnlyModule)
+	local aErrors = {};
+	local tIndex = buildIndex(aErrors);
+	local tCount = { written = 0, same = 0, missing = 0 };
+	local aMissing = {};
+	for _, rPatch in ipairs(_aPatches) do
+		local aMatches = findMatches(tIndex, rPatch, sOnlyModule);
+		if #aMatches == 0 then
+			if not sOnlyModule then
+				tCount.missing = tCount.missing + 1;
+				table.insert(aMissing, rPatch.name);
+			end
+		end
+		for _, rRec in ipairs(aMatches) do
+			local bNote, sNoteErr = ensureNote(rRec.node, rPatch);
+			if sNoteErr then
+				table.insert(aErrors, rRec.path .. " (note): " .. sNoteErr);
+			end
+			local sCurrent = hasValue(rPatch) and currentAutomation(rRec, rPatch) or nil;
+			if not hasValue(rPatch) then
+				if bNote then
+					tCount.written = tCount.written + 1;
+				else
+					tCount.same = tCount.same + 1;
+				end
+			elseif sCurrent == wantedValue(rPatch) then
+				tCount.same = tCount.same + 1;
+			else
+				rememberLibraryValue(rPatch, sCurrent);
+				local _, sErr = writeValue(rRec.node, rPatch);
+				if sErr then
+					table.insert(aErrors, rRec.path .. ": " .. sErr);
+				else
+					tCount.written = tCount.written + 1;
+				end
+			end
+		end
+	end
+	return tCount, aErrors, aMissing;
+end
+
+local function summary(tCount, aErrors, aMissing, sOnlyModule)
+	local s = string.format("%d patches; %d written, %d already set, %d not found, %d errors",
+		#_aPatches, tCount.written, tCount.same, tCount.missing, #aErrors);
+	if sOnlyModule then
+		s = s .. " (module " .. sOnlyModule .. ")";
+	end
+	if #aMissing > 0 then
+		s = s .. ". Not found: " .. table.concat(aMissing, ", ", 1, math.min(#aMissing, 8));
+		if #aMissing > 8 then
+			s = s .. ", ...";
+		end
+	end
+	return s;
+end
+
+local function run(sOnlyModule, bToChat)
+	local tCount, aErrors, aMissing = applyAll(sOnlyModule);
+	if sOnlyModule and tCount.written == 0 and #aErrors == 0 then
+		return;
+	end
+	local s = summary(tCount, aErrors, aMissing, sOnlyModule);
+	log(s);
+	if bToChat then
+		chat(s);
+	end
+	for _, sErr in ipairs(aErrors) do
+		Debug.chat(_tInfo.name .. " error: " .. sErr);
+	end
+end
+
+local function revertAll()
+	local aErrors = {};
+	local tIndex = buildIndex(aErrors);
+	local nReverted = 0;
+	local tDone = {};
+	for _, rPatch in ipairs(_aPatches) do
+		for _, rRec in ipairs(findMatches(tIndex, rPatch)) do
+			-- Applied: its value is set, or (note-only patch) its note is.
+			local bApplied = hasValue(rPatch) and currentAutomation(rRec, rPatch) == wantedValue(rPatch);
+			if not bApplied and type(rPatch.note) == "string" and trim(rPatch.note) ~= "" then
+				bApplied = noteIsSet(call(DB.getValue, rRec.node, noteField(rRec.node, rPatch), "") or "", rPatch);
+			end
+			if bApplied and not tDone[rRec.path] then
+				tDone[rRec.path] = true;
+				local _, sErr = call(DB.revert, rRec.path);
+				if sErr then
+					table.insert(aErrors, rRec.path .. ": " .. sErr);
+				else
+					nReverted = nReverted + 1;
+				end
+			end
+		end
+	end
+	return nReverted, aErrors;
+end
+
+local function listAll()
+	local aErrors = {};
+	local tIndex = buildIndex(aErrors);
+	chat(string.format("%d patches%s", #_aPatches, _bSuspended and " (auto-apply paused by revert)" or ""));
+	for _, rPatch in ipairs(_aPatches) do
+		local aMatches = findMatches(tIndex, rPatch);
+		local sState = "not found";
+		if #aMatches > 0 then
+			local nSet = 0;
+			local aModules = {};
+			for _, rRec in ipairs(aMatches) do
+				local bSet;
+				if hasValue(rPatch) then
+					bSet = currentAutomation(rRec, rPatch) == wantedValue(rPatch);
+				else
+					bSet = noteIsSet(call(DB.getValue, rRec.node, noteField(rRec.node, rPatch), "") or "", rPatch);
+				end
+				if bSet then
+					nSet = nSet + 1;
+				end
+				table.insert(aModules, rRec.module);
+			end
+			sState = string.format("%d/%d set [%s]", nSet, #aMatches, table.concat(aModules, ", "));
+		end
+		local sParent = "";
+		if trim(rPatch.parent) ~= "" then
+			sParent = " (" .. rPatch.parent .. ")";
+		end
+		if isActionPatch(rPatch) then
+			sParent = sParent .. " (actions)";
+		end
+		if isFieldPatch(rPatch) then
+			sParent = sParent .. " (fields)";
+		end
+		if type(rPatch.note) == "string" and trim(rPatch.note) ~= "" then
+			sParent = sParent .. " (note)";
+		end
+		chat(string.format("%s '%s'%s: %s", rPatch.recordtype, rPatch.name, sParent, sState));
+	end
+	for _, sErr in ipairs(aErrors) do
+		Debug.chat(_tInfo.name .. " error: " .. sErr);
+	end
+end
+
+-- ── Character copies (opt-in: /pf2patch chars [preview|apply]) ──
+-- Adding a library record to a PC copies it into a charsheet list, without a link
+-- back, so library patches only reach entries added afterwards. This updates the
+-- stored automation string on existing copies. It never runs the automation.
+
+local CHAR_LISTS = {
+	feat = { "featlist" },
+	classfeature = { "specialabilitylist" },
+	lookupdata = { "specialabilitylist", "traitlist" },
+	lookupfeature = { "traitlist", "specialabilitylist" },
+	racialtrait = { "traitlist" },
+	item = { "inventorylist" },
+	background = {},
+	spell = {},
+};
+
+-- Spell copies sit in charsheet.<id>.spellset.<id>.levels.<levelN>.spells.<id>.
+local function charSpellNodes(nodeChar)
+	local aNodes = {};
+	for _, nodeSet in pairs(call(DB.getChildren, nodeChar, "spellset") or {}) do
+		for _, nodeLevel in pairs(call(DB.getChildren, nodeSet, "levels") or {}) do
+			for _, nodeSpell in pairs(call(DB.getChildren, nodeLevel, "spells") or {}) do
+				table.insert(aNodes, nodeSpell);
+			end
+		end
+	end
+	return aNodes;
+end
+
+-- A feat or item with an action cost is copied into an activity (CharManager.createFeatActivity /
+-- createItemActivity) at charsheet.<id>.activityset.<id>.sections.<id>.activities.<id>, carrying the
+-- library record's actions; the featlist / inventorylist copy keeps none.
+local function charActivityNodes(nodeChar, sRecordType)
+	local aNodes = {};
+	for _, nodeSet in pairs(call(DB.getChildren, nodeChar, "activityset") or {}) do
+		for _, nodeSection in pairs(call(DB.getChildren, nodeSet, "sections") or {}) do
+			for _, nodeActivity in pairs(call(DB.getChildren, nodeSection, "activities") or {}) do
+				if (call(DB.getValue, nodeActivity, "recordtype", "") or "") == sRecordType then
+					table.insert(aNodes, nodeActivity);
+				end
+			end
+		end
+	end
+	return aNodes;
+end
+
+local function charEntries(nodeChar, rPatch)
+	if rPatch.recordtype == "spell" then
+		return { { list = "spells", nodes = charSpellNodes(nodeChar) } };
+	end
+	if isActionPatch(rPatch) then
+		return { { list = "activities", nodes = charActivityNodes(nodeChar, rPatch.recordtype) } };
+	end
+	local aResult = {};
+	for _, sList in ipairs(CHAR_LISTS[rPatch.recordtype] or {}) do
+		local aNodes = {};
+		for _, nodeEntry in pairs(call(DB.getChildren, nodeChar, sList) or {}) do
+			table.insert(aNodes, nodeEntry);
+		end
+		table.insert(aResult, { list = sList, nodes = aNodes });
+	end
+	return aResult;
+end
+
+local function charEntryMatches(rPatch, sList, nodeEntry)
+	local sName = norm(call(DB.getValue, nodeEntry, "name", "") or "");
+	if rPatch.recordtype == "lookupdata" and sList == "traitlist" then
+		-- Heritages are copied as "Heritage - <name>".
+		sName = string.gsub(sName, "^heritage%s*%-%s*", "");
+	elseif rPatch.recordtype == "spell" then
+		sName = norm(stripSpellTags(call(DB.getValue, nodeEntry, "name", "") or ""));
+	end
+	if sName ~= norm(rPatch.name) then
+		return false;
+	end
+	local sSource = norm(call(DB.getValue, nodeEntry, "source", "") or "");
+	if norm(rPatch.source) ~= "" and sSource ~= norm(rPatch.source) then
+		return false;
+	end
+	if norm(rPatch.parent) ~= "" and (rPatch.recordtype == "classfeature" or rPatch.recordtype == "racialtrait") then
+		local sParent = norm(call(DB.getValue, nodeEntry, "classname", "") or "");
+		if sParent == "" then
+			sParent = sSource;
+		end
+		if sParent ~= norm(rPatch.parent) then
+			return false;
+		end
+	end
+	return true;
+end
+
+-- May this copy's automation be replaced? Only empty or a known pre-patch value.
+local function isReplaceable(rPatch, sOld)
+	if sOld == "" then
+		return true;
+	end
+	for _, s in ipairs(rPatch.original or {}) do
+		if trim(s) == sOld then
+			return true;
+		end
+	end
+	return (_tLibraryOld[rPatch] or {})[sOld] == true;
+end
+
+local function charsCommand(bApply)
+	local tTotal = { change = 0, same = 0, custom = 0 };
+	local aErrors = {};
+	local tChars = call(DB.getChildren, "charsheet") or {};
+	for _, nodeChar in pairs(tChars) do
+		local sChar = call(DB.getValue, nodeChar, "name", "") or "?";
+		local tCount = { change = 0, same = 0, custom = 0 };
+		for _, rPatch in ipairs(_aPatches) do
+			for _, rList in ipairs(charEntries(nodeChar, rPatch)) do
+				local sList = rList.list;
+				for _, nodeEntry in ipairs(rList.nodes) do
+					if charEntryMatches(rPatch, sList, nodeEntry) and bApply then
+						ensureNote(nodeEntry, rPatch);
+					end
+					if charEntryMatches(rPatch, sList, nodeEntry) and hasValue(rPatch) then
+						local sOld = trim(nodeValue(nodeEntry, rPatch));
+						local sEntry = call(DB.getValue, nodeEntry, "name", "") or "";
+						if sOld == trim(wantedValue(rPatch)) then
+							tCount.same = tCount.same + 1;
+						elseif not isReplaceable(rPatch, sOld) then
+							tCount.custom = tCount.custom + 1;
+							log(string.format('chars: %s / %s skipped, custom automation "%s"', sChar, sEntry, sOld));
+						elseif bApply then
+							local _, sErr = writeValue(nodeEntry, rPatch);
+							if sErr then
+								table.insert(aErrors, sChar .. " / " .. sEntry .. ": " .. sErr);
+							else
+								tCount.change = tCount.change + 1;
+								log(string.format('chars: %s / %s "%s" -> "%s"', sChar, sEntry, sOld, wantedValue(rPatch)));
+							end
+						else
+							tCount.change = tCount.change + 1;
+							log(string.format('chars preview: %s / %s "%s" -> "%s"', sChar, sEntry, sOld, wantedValue(rPatch)));
+						end
+					end
+				end
+			end
+		end
+		if tCount.change + tCount.custom > 0 then
+			chat(string.format("%s: %d %s, %d skipped (custom automation), %d already set",
+				sChar, tCount.change, bApply and "updated" or "would change", tCount.custom, tCount.same));
+		end
+		for k, v in pairs(tCount) do
+			tTotal[k] = tTotal[k] + v;
+		end
+	end
+	local s = string.format("chars %s: %d %s, %d skipped (custom automation), %d already set, %d errors",
+		bApply and "apply" or "preview", tTotal.change, bApply and "updated" or "would change", tTotal.custom, tTotal.same, #aErrors);
+	if not bApply and tTotal.change > 0 then
+		s = s .. ". Details in the console; /" .. _tInfo.slash .. " chars apply to write. Automation is not re-run.";
+	end
+	log(s);
+	chat(s);
+	for _, sErr in ipairs(aErrors) do
+		Debug.chat(_tInfo.name .. " error: " .. sErr);
+	end
+end
+
+function onSlashCommand(_, sParams)
+	local sCmd = norm(sParams);
+	if sCmd == "" or sCmd == "list" then
+		listAll();
+	elseif sCmd == "apply" then
+		_bSuspended = false;
+		run(nil, true);
+	elseif sCmd == "chars" or sCmd == "chars preview" then
+		charsCommand(false);
+	elseif sCmd == "chars apply" then
+		charsCommand(true);
+	elseif sCmd == "revert" then
+		local nReverted, aErrors = revertAll();
+		_bSuspended = true;
+		local s = string.format("reverted %d records, %d errors. Auto-apply paused until /%s apply or reload.",
+			nReverted, #aErrors, _tInfo.slash);
+		log(s);
+		chat(s);
+		for _, sErr in ipairs(aErrors) do
+			Debug.chat(_tInfo.name .. " error: " .. sErr);
+		end
+	else
+		chat("usage: /" .. _tInfo.slash .. " [list|apply|revert|chars preview|chars apply]");
+	end
+end
+
+function onModuleLoaded(sModule)
+	if _bSetup and not _bSuspended then
+		run(sModule, false);
+	end
+end
+
+local function hookModuleLoad()
+	if Module.addEventHandler then
+		Module.addEventHandler("onModuleLoad", onModuleLoaded);
+	else
+		local fOriginal = Module.onModuleLoad;
+		Module.onModuleLoad = function(sModule, ...)
+			if fOriginal then
+				fOriginal(sModule, ...);
+			end
+			onModuleLoaded(sModule);
+		end;
+	end
+end
+
+-- Called once by the generated patch_data.lua.
+function setup(aPatches, tInfo)
+	if not Session.IsHost or _bSetup then
+		return;
+	end
+	_aPatches = {};
+	for _, rPatch in ipairs(aPatches or {}) do
+		local bValue = hasValue(rPatch) or (type(rPatch.note) == "string" and trim(rPatch.note) ~= "");
+		if RECORD_SOURCES[rPatch.recordtype] and trim(rPatch.name) ~= "" and bValue then
+			table.insert(_aPatches, rPatch);
+		else
+			log("skipped invalid patch: " .. tostring(rPatch.recordtype) .. " '" .. tostring(rPatch.name) .. "'");
+		end
+	end
+	for k, v in pairs(tInfo or {}) do
+		_tInfo[k] = v;
+	end
+	_bSetup = true;
+	Comm.registerSlashHandler(_tInfo.slash, onSlashCommand, "[list|apply|revert|chars [preview|apply]]");
+	if _tInfo.slash ~= "pf2patch" then
+		Comm.registerSlashHandler("pf2patch", onSlashCommand, "[list|apply|revert|chars [preview|apply]]");
+	end
+	hookModuleLoad();
+	run(nil, false);
+end
+
+-- Modules opened with the campaign may finish loading after onInit; a second
+-- pass is cheap and writes nothing when the values already match.
+function onTabletopInit()
+	if _bSetup and not _bSuspended then
+		run(nil, false);
+	end
+end
+</script>
+<script>
+'use strict';
+
+// ══ Ruleset knowledge (PF2 Release 21c) ══
+
+const RANKS = ['untrained', 'trained', 'expert', 'master', 'legendary'];
+const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
+const SKILLS = ['acrobatics', 'arcana', 'athletics', 'crafting', 'deception', 'diplomacy', 'intimidation', 'lore',
+  'medicine', 'nature', 'occultism', 'perception', 'performance', 'religion', 'society', 'stealth', 'survival', 'thievery'];
+const SAVES = ['fortitude', 'reflex', 'will', 'fort', 'ref'];
+// Handlers registered in manager_automation_pfrpg2.lua onInit, plus the default
+// handler's own branches (skill/save names, speed, bulk, size).
+const KEYWORDS = new Set(['activity', 'anathema', 'attack', 'choice', 'class', 'defense', 'delete', 'divinefont',
+  'edict', 'effect', 'eidolon', 'feat', 'hp', 'item', 'message', 'movement', 'none', 'options', 'prof', 'replace',
+  'runes', 'save', 'select', 'senses', 'skill', 'spell', 'spellclass', 'spellclassprof', 'spellslot', 'tactics',
+  'trait', 'weapon', 'xref', 'speed', 'speedmisc', 'speedbase', 'bulk', 'size', ...SKILLS, ...SAVES]);
+const WHOLE_KEYWORDS = new Set(['armor proficiency', 'weapon proficiency', 'divine font']);
+const EFFECT_TAGS = new Set(('INIT ATK ATKR2KH ATKR2KL AC ACDEXCAP DMG DMGDICE DMGDIESTEP DMGCOMBINE HEAL DC SPELLROLL MAP MAP2 MAP3 ' +
+  'RANGEINC1MOD RANGEINC2MOD HIDDENDC CONCEALEDDC SAVE SAVER2KH SAVER2KL SAVERESULT SAVEDAMAGEPER ABIL STR DEX CON INT WIS CHA ' +
+  'DMGTYPE DMGBASETYPE DMGO DMGPERS PERS FHEAL RANGEINC1DMG REGEN IMMUNE IGNOREIMMUNE IMMUNENAME RESIST IGNORERESIST WEAK ' +
+  'SHIELDS CONC HIDDEN LCOVER COVER GCOVER SUMMON PROF PERC PERCR2KH PERCR2KL SKILL SKILLR2KH SKILLR2KL SKILLRESULT SPEED ' +
+  'TRAIT USED SIZE SPACE ADDSPACE REACH ADDREACH IF IFT LIGHT VISION TEMPO TEMPOE').split(' '));
+
+// Patch record types: label + where the runtime looks (must match patch_runtime.lua RECORD_SOURCES).
+const RECORD_TYPES = {
+  feat:          { label: 'Feat',               parent: '' },
+  classfeature:  { label: 'Class feature',      parent: 'Class' },
+  lookupdata:    { label: 'Lookup data (heritage, bloodline, muse…)', parent: '' },
+  lookupfeature: { label: 'Lookup feature (heritage feature…)',       parent: 'Lookup record' },
+  racialtrait:   { label: 'Ancestry trait',     parent: 'Ancestry' },
+  background:    { label: 'Background',         parent: '' },
+  item:          { label: 'Item',               parent: '' },
+  spell:         { label: 'Spell (actions)',    parent: '' },
+};
+
+// Spell damage/heal scaling. Values and labels match the ruleset's dicestat/stat cyclers
+// (record_spell_roll.xml); getActionMod in manager_spell.lua computes them.
+const DICE_STATS = [['', '—'], ['cl', 'CL'], ['halfcl', 'Even CLs'], ['oddcl', 'Odd CLs'], ['sl', 'Spell Level'],
+  ['evensl', 'Even SLs'], ['oddsl', 'Odd SLs'], ['proflevel', 'Prof level']];
+const BONUS_STATS = DICE_STATS.concat([['base', 'Spell stat'], ['strength', 'Str'], ['dexterity', 'Dex'],
+  ['constitution', 'Con'], ['intelligence', 'Int'], ['wisdom', 'Wis'], ['charisma', 'Cha']]);
+const STAT_LABEL = Object.fromEntries(BONUS_STATS);
+const SCALING_STATS = new Set(['cl', 'halfcl', 'oddcl', 'sl', 'evensl', 'oddsl']);
+const LINE_LISTS = { damage: 'damagelist', heal: 'heallist' };
+const ACTION_FIELD_TYPES = new Set(['string', 'number', 'dice']);
+// Bookkeeping fields left out of the action signature (must match SIG_IGNORE in patch_runtime.lua).
+const SIG_IGNORE = new Set(['order', 'includeinminlist', 'applyusage', 'dataversion']);
+
+const TABS = [
+  ['feat', 'Feats'], ['class', 'Class features'], ['ancestry', 'Ancestry & heritage'], ['background', 'Background'],
+  ['item', 'Items'], ['spell', 'Spells'], ['skill', 'Skills'], ['activity', 'Activities'], ['health', 'Data health'], ['export', 'Patch & export'],
+];
+
+const CHEATS = [
+  ['[EFFECT char SKILL: +1 status, diplomacy]', 'permanent character effect'],
+  ['[EFFECT char PERC: +1 circumstance]', 'Perception reads PERC:, never SKILL:'],
+  ['[EFFECT char SAVE: +1 status, will]', 'save bonus'],
+  ['[EFFECT char INIT: +2 circumstance]', 'initiative'],
+  ['[EFFECT char DMG: 2 expert; DMG: 3 master; DMG: 4 legendary]', 'weapon specialization'],
+  ['[EFFECT item AC: 1 item]', 'item: only while equipped (carry = carried)'],
+  ['[SKILL Arcana trained]', 'skill proficiency'],
+  ['[fortitude expert]', 'save proficiency (fortitude/reflex/will)'],
+  ['[DEFENSE unarmored expert]', 'armor proficiency'],
+  ['[ATTACK category|simple weapons|expert]', 'weapon proficiency'],
+  ['[SPELLCLASSPROF sdc|all|trained]', 'spell DC (satk = attack, cdc = class DC)'],
+  ['[SPELLCLASS add spontaneous|Sorcerer|arcane|charisma]', 'spellcasting (prepared/spontaneous/focus)'],
+  ['[SPELL add daze|Sorcerer|0]', 'spell name|spell class|rank'],
+  ['[SPELLSLOT add Sorcerer|1:1]', 'slots (C: = cantrips)'],
+  ['[FEAT add Shield Block]', 'grant a feat'],
+  ['[ACTIVITY add Name]', 'copy an activity'],
+  ['[ITEM add dagger|1]', 'add an item'],
+  ['[SENSES Darkvision]', 'senses (/a/b = either-or)'],
+  ['[MOVEMENT Swim 20 feet]', 'special movement'],
+  ['[SPEED +5]', 'speed misc (= sets, +/- adjusts)'],
+  ['[HP miscperlevel 1]', 'HP (ancestry | miscperlevel | misc)'],
+  ['[TRAIT Fey]', 'add a trait (TRAIT remove x)'],
+  ['[MESSAGE custom Do this by hand]', 'chargen log note'],
+  ['[NONE]', 'nothing to automate (no warning)'],
+  ['FILTER:Class=Druid[FEAT add Animal Companion]', 'only for one class'],
+];
+
+// ══ XML helpers ══════════════════════════════════════════
+
+function findPath(elem, path) {
+  let node = elem;
+  for (const part of path.split('/')) {
+    node = node && Array.from(node.children).find(c => c.tagName === part) || null;
+    if (!node) return null;
+  }
+  return node;
+}
+function txt(elem, path, def = '') {
+  const node = elem && findPath(elem, path);
+  return node ? (node.textContent.trim() || def) : def;
+}
+function num(elem, path, def = 0) {
+  const v = parseInt(txt(elem, path, String(def)), 10);
+  return isNaN(v) ? def : v;
+}
+function children(elem, path) {
+  const node = elem && findPath(elem, path);
+  return node ? Array.from(node.children) : [];
+}
+// windowreference recordname "reference.classes.id-00007@PZOSMWPZO12004FG" -> module name
+function linkModule(link) {
+  const m = txt(link, 'recordname').match(/@(.+)$/);
+  return m ? m[1].trim() : '';
+}
+
+const norm = s => String(s ?? '').trim().toLowerCase();
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const $ = id => document.getElementById(id);
+
+// ══ Extraction: one character export -> flat entry list ═══════════════════════
+
+function featCategory(f, classNames, race) {
+  const traits = txt(f, 'traits').toUpperCase().split(/\s*,\s*/);
+  const fc = txt(f, 'filtercategory').toLowerCase();
+  if (txt(f, 'archetype') || traits.includes('ARCHETYPE') || traits.includes('DEDICATION')) return 'Archetype';
+  if (traits.includes('SKILL')) return 'Skill';
+  if (traits.includes('GENERAL')) return 'General';
+  if (classNames.some(c => c && traits.includes(c.toUpperCase()))) return 'Class';
+  if (race && (traits.includes(race.toUpperCase()) || fc.includes('-' + race.toLowerCase() + '-'))) return 'Ancestry';
+  return 'Other';
+}
+
+function extractChar(doc, file) {
+  const ch = findPath(doc.documentElement, 'character');
+  if (!ch) throw new Error('no <character> element');
+  const classes = children(ch, 'classes').map(c => ({ name: txt(c, 'name'), module: linkModule(findPath(c, 'shortcut')) }));
+  const classNames = classes.map(c => c.name);
+  const race = txt(ch, 'race');
+  const raceModule = linkModule(findPath(ch, 'racelink'));
+  const classModule = name => (classes.find(c => norm(c.name) === norm(name)) || {}).module || '';
+  const entries = [];
+  const add = e => entries.push(Object.assign({ rt: '', recName: e.name, sub: '', source: '', module: '', parent: '', level: '', auto: '' }, e));
+
+  // A feat or item with an action cost gets an activity built from the library record's
+  // <actions> (CharManager.createFeatActivity / createItemActivity). The copy in featlist or
+  // inventorylist keeps none, so the activity holds the mechanics (Bon Mot's effects).
+  const actOf = {};
+  for (const set of children(ch, 'activityset')) for (const sec of children(set, 'sections')) for (const a of children(sec, 'activities')) {
+    const rt = txt(a, 'recordtype'), acts = children(a, 'actions');
+    if ((rt === 'feat' || rt === 'item') && acts.length) actOf[`${rt}|${norm(txt(a, 'name'))}`] ??= acts.map(xmlTree);
+  }
+  for (const f of children(ch, 'featlist')) {
+    const name = txt(f, 'name');
+    if (name) add({ tab: 'feat', rt: 'feat', name, sub: featCategory(f, classNames, race), source: txt(f, 'source'),
+      level: num(f, 'level') || num(f, 'level_applied') || '', auto: txt(f, 'automation'), actions: actOf[`feat|${norm(name)}`] });
+  }
+  for (const sa of children(ch, 'specialabilitylist')) {
+    const name = txt(sa, 'name');
+    if (!name) continue;
+    const base = { tab: 'class', name, source: txt(sa, 'source'), level: num(sa, 'level') || '', auto: txt(sa, 'automation') };
+    if (txt(sa, 'lookupdatatype') || txt(sa, 'category')) {
+      add({ ...base, rt: 'lookupdata', sub: [txt(sa, 'category'), txt(sa, 'subcategory')].filter(Boolean).join(' ') || 'Lookup data' });
+    } else if (!txt(sa, 'classname') && !txt(sa, 'source')) {
+      add({ ...base, rt: 'lookupfeature', sub: 'Lookup feature' });
+    } else {
+      const cls = txt(sa, 'classname') || txt(sa, 'source');
+      add({ ...base, rt: 'classfeature', sub: cls, parent: cls, module: classModule(cls) });
+    }
+  }
+  for (const t of children(ch, 'traitlist')) {
+    const name = txt(t, 'name');
+    if (!name) continue;
+    const base = { tab: 'ancestry', name, source: txt(t, 'source'), auto: txt(t, 'automation') };
+    const her = name.match(/^Heritage\s*[-–—]\s*(.+)$/i);
+    if (her) add({ ...base, rt: 'lookupdata', recName: her[1].trim(), sub: 'Heritage' });
+    else if (!base.source) add({ ...base, rt: 'lookupfeature', sub: 'Heritage feature' });
+    else add({ ...base, rt: 'racialtrait', sub: 'Ancestry trait', parent: base.source, module: norm(base.source) === norm(race) ? raceModule : '' });
+  }
+  const bg = txt(ch, 'background');
+  if (bg) add({ tab: 'background', rt: 'background', name: bg, sub: 'Background', module: linkModule(findPath(ch, 'backgroundlink')), auto: null });
+  for (const it of children(ch, 'inventorylist')) {
+    const name = txt(it, 'name');
+    if (name) add({ tab: 'item', rt: 'item', name, sub: [txt(it, 'type'), txt(it, 'subtype')].filter(Boolean).join(' / '),
+      source: txt(it, 'source'), level: num(it, 'level', '') , auto: txt(it, 'automation'), actions: actOf[`item|${norm(name)}`],
+      bare: !txt(it, 'type') && !txt(it, 'cost') && !txt(it, 'description'), traits: txt(it, 'traits') });
+  }
+  for (const ss of children(ch, 'spellset')) {
+    const label = txt(ss, 'label');
+    for (const lv of children(ss, 'levels')) for (const sp of children(lv, 'spells')) {
+      const name = txt(sp, 'name');
+      if (!name) continue;
+      const labels = children(sp, 'actions').filter(a => txt(a, 'type') === 'effect').map(a => txt(a, 'label')).filter(Boolean);
+      add({ tab: 'spell', rt: 'spell', name, recName: stripSpellTags(name), sub: label, level: num(sp, 'level'),
+        source: txt(sp, 'source'), auto: null, labels, actions: children(sp, 'actions').map(xmlTree),
+        heighten: txt(sp, 'heightened'), rank: lv.tagName.replace(/^level/, '') });
+    }
+  }
+  for (const sk of children(ch, 'skilllist')) {
+    const name = txt(sk, 'label') + (txt(sk, 'sublabel') ? ` (${txt(sk, 'sublabel')})` : '');
+    if (txt(sk, 'label')) add({ tab: 'skill', name, sub: txt(sk, 'proflevel') || '—', level: '', auto: null, info: `total ${num(sk, 'total')}` });
+  }
+  for (const set of children(ch, 'activityset')) for (const sec of children(set, 'sections')) for (const a of children(sec, 'activities')) {
+    const name = txt(a, 'name');
+    if (!name) continue;
+    const acts = children(a, 'actions');
+    add({ tab: 'activity', name, sub: txt(a, 'category') || txt(set, 'label'), auto: null, info: `${acts.length} actions`, owner: txt(a, 'recordtype'),
+      labels: acts.filter(x => txt(x, 'type') === 'effect').map(x => txt(x, 'label')).filter(Boolean) });
+  }
+  return { file, name: txt(ch, 'name', file), level: num(ch, 'level'), classes: classNames.join('/'), race, entries };
+}
+
+// ══ Spell actions ═════════════════════════════════════════════════════════════
+// An FG node as { f: [[name, type, value]], l: { list: [node] } }: the shape the
+// runtime writes back with DB.setValue / DB.createChild.
+
+// Players tag spell copies, e.g. "*(S) (B) Force Barrage *".
+// Must match stripSpellTags in patch_runtime.lua.
+const stripSpellTags = n => n.replace(/^[\s*]*(?:\([^()]{1,3}\)\s*)*/, '').replace(/\s*\*+\s*$/, '').trim();
+
+function xmlTree(e) {
+  const t = { f: [], l: {} };
+  for (const c of e.children) {
+    if (c.children.length) t.l[c.tagName] = [...c.children].map(xmlTree);
+    else if (c.getAttribute('type')) {
+      const ty = c.getAttribute('type'), s = c.textContent.trim();
+      t.f.push([c.tagName, ty, ty === 'number' ? (Number(s) || 0) : s]);
+    }
+  }
+  return t;
+}
+const clone = v => JSON.parse(JSON.stringify(v));
+const fget = (t, n, def = '') => { const f = t.f.find(x => x[0] === n); return f ? f[2] : def; };
+function fset(t, n, ty, v) {
+  const f = t.f.find(x => x[0] === n);
+  if (f) { f[1] = ty; f[2] = v; } else t.f.push([n, ty, v]);
+}
+
+// "2d4", "d4+d6" -> die counts, canonical "2d4" / "1d4+1d6" (sorted by die type).
+function diceCounts(s) {
+  const cnt = {};
+  for (const m of String(s).matchAll(/(\d*)d(\d+)/gi)) cnt['d' + m[2]] = (cnt['d' + m[2]] || 0) + (m[1] ? +m[1] : 1);
+  return cnt;
+}
+const diceCanon = s => { const c = diceCounts(s); return Object.keys(c).sort().map(k => c[k] + k).join('+'); };
+const diceValid = s => !String(s).trim() || /^\s*\d*d\d+(\s*\+\s*\d*d\d+)*\s*$/i.test(s);
+const numCanon = v => String(Number(v) || 0);
+
+// Canonical signature, compared with the runtime's nodeSig to see whether a record
+// or a character copy already holds these actions.
+function treeSig(t) {
+  const parts = [];
+  for (const [n, ty, v] of t.f) {
+    if (SIG_IGNORE.has(n)) continue;
+    const s = ty === 'dice' ? diceCanon(v) : ty === 'number' ? numCanon(v) : String(v).trim();
+    if (s !== '' && s !== '0') parts.push(`${n}=${s}`);
+  }
+  for (const [n, items] of Object.entries(t.l)) if (items.length) parts.push(`${n}[${items.map(treeSig).join('|')}]`);
+  return '{' + parts.sort().join(';') + '}';
+}
+const actionsSig = list => (list || []).map(treeSig).join('|');
+
+function lineText(l) {
+  const ds = fget(l, 'dicestat'), st = fget(l, 'stat'), sm = Number(fget(l, 'statmult', 1)) || 1;
+  const dm = Number(fget(l, 'dicemod', 0)), b = Number(fget(l, 'bonus', 0));
+  return [String(fget(l, 'dice')) + (ds ? `×${STAT_LABEL[ds] || ds}` : '') + (dm ? `${dm > 0 ? '+' : ''}${dm}d` : ''),
+    b ? `${b > 0 ? '+' : ''}${b}` : '', st ? `+${STAT_LABEL[st] || st}${sm !== 1 ? '×' + sm : ''}` : '', fget(l, 'type')]
+    .filter(Boolean).join(' ');
+}
+function actionsSummary(list) {
+  return (list || []).map(a => {
+    const ty = fget(a, 'type'), lines = a.l[LINE_LISTS[ty]] || [];
+    return lines.length ? `${ty}: ${lines.map(lineText).join(', ')}` : ty + (fget(a, 'label') ? ` "${fget(a, 'label')}"` : '');
+  }).join(' · ');
+}
+
+// Heightened (+N) that adds dice (or "additional" missiles, rays…), and the rank stat that
+// counts the steps: getActionMod's sl = rank, oddsl = floor((rank+1.5)/2), evensl = floor((rank+0.5)/2).
+const RANK_STAT = { sl: r => r, oddsl: r => Math.floor((r + 1.5) / 2), evensl: r => Math.floor((r + 0.5) / 2) };
+function heightenScaling(heighten, level) {
+  const text = String(heighten || '');
+  const m = text.match(/\(\+(\d+)\)([\s\S]*)/);
+  if (!m) return null;
+  const inc = m[2].match(/\b(\d*)d(\d+)\b/);
+  if (!inc && !/\badditional\b/i.test(m[2])) return null;     // heightens HP, level, area…: not dice
+  const step = +m[1], base = Number(level) || 1;
+  const stat = step === 1 ? 'sl' : step === 2 ? (base % 2 ? 'oddsl' : 'evensl') : '';
+  return { step, stat, atBase: stat ? RANK_STAT[stat](base) : 0,
+    incCount: inc ? (inc[1] ? +inc[1] : 1) : 0, incDie: inc ? 'd' + inc[2] : '' };
+}
+// What a line should be: dice = inc × stat, plus the dice the base rank has on top (dicemod).
+function scaledLine(line, hs) {
+  const cnt = diceCounts(fget(line, 'dice')), dies = Object.keys(cnt);
+  if (dies.length !== 1 || !hs.stat) return null;
+  const die = dies[0], have = cnt[die];
+  if (hs.incDie && hs.incDie !== die) return null;
+  const inc = hs.incCount || Math.max(1, Math.floor(have / hs.atBase));
+  return { dice: (inc > 1 ? inc : '') + die, dicemod: have - inc * hs.atBase };
+}
+
+function spellIssues(actions, heighten, level) {
+  const out = [];
+  const lines = [];
+  for (const a of actions || []) {
+    const walk = t => {
+      for (const [n, ty] of t.f) if (!ACTION_FIELD_TYPES.has(ty)) out.push({ lvl: 'warn', msg: `Field ${n} (${ty}) can't be patched` });
+      Object.values(t.l).forEach(items => items.forEach(walk));
+    };
+    walk(a);
+    for (const l of a.l[LINE_LISTS[fget(a, 'type')]] || []) {
+      if (!diceValid(fget(l, 'dice'))) out.push({ lvl: 'error', msg: `Bad dice "${fget(l, 'dice')}"` });
+      else if (diceCanon(fget(l, 'dice'))) lines.push(l);
+    }
+  }
+  const hs = heightenScaling(heighten, level);
+  const scales = lines.some(l => SCALING_STATS.has(fget(l, 'dicestat')) || SCALING_STATS.has(fget(l, 'stat')));
+  if (hs && lines.length && !scales) {
+    const s = hs.stat && lines.map(l => scaledLine(l, hs)).find(Boolean);
+    const how = s ? `: dice ${s.dice} × ${STAT_LABEL[hs.stat]}${s.dicemod ? ` ${s.dicemod > 0 ? '+' : '−'} ${Math.abs(s.dicemod)} dice` : ''}`
+      : hs.stat ? `: use dice × ${STAT_LABEL[hs.stat]}` : '';
+    out.push({ lvl: 'warn', msg: `Heightens (+${hs.step}) but damage doesn't scale with rank${how}` });
+  }
+  return out;
+}
+
+// ══ Validation ════════════════════════════════════════════════════════════════
+
+function checkEffectText(text, add) {
+  for (const raw of text.split(';')) {
+    const clause = raw.trim();
+    const m = clause.match(/^(@?[A-Za-z0-9]+):/);
+    if (!m) continue;
+    const tag = m[1];
+    if (tag !== tag.toUpperCase() && EFFECT_TAGS.has(tag.toUpperCase())) add('warn', `Effect tags are case-sensitive: ${tag}: → ${tag.toUpperCase()}:`);
+    if (tag.toUpperCase() === 'SKILL' && /\bperception\b/i.test(clause)) add('warn', `"${clause}" never applies: Perception reads PERC:`);
+  }
+}
+
+function checkEntry(entry, isLast, add) {
+  if (!entry) return add('error', 'Empty [ ]');
+  if (WHOLE_KEYWORDS.has(norm(entry))) return;
+  const [, word, data = ''] = entry.match(/^(\S+)\s*([\s\S]*)$/);
+  const kw = word.toLowerCase();
+  if (!/^\w+$/.test(word)) return add('error', `Bad keyword "${word}" (entry is ignored)`);
+  if (ABILITIES.includes(kw)) return add('error', `[${word} …] crashes the 21c dispatcher and stops the rest`);
+  if (/^(str|dex|con|int|wis|cha)$/.test(kw)) return add('warn', `${word} is not a keyword (does nothing)`);
+  if (!KEYWORDS.has(kw)) return add('warn', `Unknown keyword ${word.toUpperCase()}`);
+  if (kw === 'delete' && !isLast) add('warn', 'DELETE should be last');
+  if (kw === 'effect') {
+    const em = data.match(/^(\w+)\s+([\s\S]+)$/);
+    if (!em) return add('error', 'EFFECT needs a type and an effect');
+    if (!/^(char|item|carry|equip|use|weapon)/i.test(em[1])) add('warn', `EFFECT type "${em[1]}": use char, item, equip, carry, use or weapon`);
+    checkEffectText(em[2].replace(/^(off|onceperround|twiceperround)\s+/i, ''), add);
+  }
+  const rankAt = { skill: 'word', save: 'word', defense: 'word', attack: 'pipe', spellclassprof: 'pipe' };
+  const mode = rankAt[kw] || ((SKILLS.includes(kw) || SAVES.includes(kw)) ? 'word' : '');
+  if (mode) {
+    const rank = norm(mode === 'pipe' ? data.split('|').pop() : data.split(/\s+/).pop());
+    if (!RANKS.includes(rank)) add('warn', `${word.toUpperCase()}: "${rank || '(none)'}" is not a rank`);
+  }
+}
+
+function validate(str) {
+  const out = [];
+  const add = (lvl, msg) => { out.push({ lvl, msg }); };
+  const s = (str || '').trim();
+  if (!s) return [{ lvl: 'info', msg: 'No automation' }];
+  if (/^dbnumber:/i.test(s)) return [{ lvl: 'info', msg: 'Legacy dbnumber: form' }];
+  const bracketed = /^(\[|filter:)/i.test(s);
+  if (!bracketed) add('warn', 'Not [..] format: the legacy ;/| parser runs it');
+  let depth = 0, nested = false, under = false;
+  for (const c of s) {
+    if (c === '[') { depth++; if (depth > 1) nested = true; }
+    else if (c === ']') { depth--; if (depth < 0) { under = true; depth = 0; } }
+  }
+  if (depth || under) add('error', 'Unbalanced [ ]');
+  if (nested) add('warn', 'Nested [ ]: the parser splits at every [ and ]');
+  for (const m of s.matchAll(/filter:([^\[]*)/gi)) if (!/^\s*\w+\s*=\s*[^\[=]+$/.test(m[1])) add('warn', `Bad filter "${m[0]}" (FILTER:Class=Druid[...])`);
+  if (!bracketed) return out;
+  const body = s.replace(/filter:[^\[]*/gi, '');
+  const entries = [...body.matchAll(/\[([^\[\]]*)\]/g)].map(m => m[1].trim());
+  const stray = body.replace(/\[[^\[\]]*\]/g, '').trim();
+  if (stray && !depth && !nested) add('warn', `Text outside [ ]: "${stray.slice(0, 30)}"`);
+  entries.forEach((e, i) => checkEntry(e, i === entries.length - 1, add));
+  return out;
+}
+
+// ══ Project state ═════════════════════════════════════════════════════════════
+
+let project = newProject();
+let rows = new Map();          // key -> merged row
+let selectedKey = null;
+let currentTab = 'feat';
+let dirty = false;
+
+function newProject() {
+  return { format: 'pf2e-patch-builder', version: 1, campaign: '',
+    ext: { name: '', file: '', version: '0.1.0', author: '', description: '', loadorder: '', minrelease: '' },
+    chars: [], patches: {} };
+}
+function markDirty() { dirty = true; }
+
+const rowKey = e => `${e.rt || e.tab}|${norm(e.recName)}|${norm(e.parent)}`;
+const charId = c => c.file;
+
+function rebuildRows() {
+  rows = new Map();
+  for (const c of project.chars) for (const e of c.entries) {
+    const key = rowKey(e);
+    let r = rows.get(key);
+    if (!r) {
+      r = { key, tab: e.tab, rt: e.rt, name: e.name, recName: e.recName, sub: e.sub, source: e.source, parent: e.parent,
+        modules: new Set(), level: e.level, info: e.info || '', labels: new Set(), chars: new Set(), variants: new Map(),
+        actVariants: new Map(), heighten: e.heighten || '', owner: e.owner || '', bare: true, traits: '' };
+      rows.set(key, r);
+    }
+    r.chars.add(charId(c));
+    r.bare = r.bare && !!e.bare;
+    if (e.traits && !r.traits) r.traits = e.traits;
+    if (e.actions) {
+      const sig = actionsSig(e.actions);
+      if (!r.actVariants.has(sig)) r.actVariants.set(sig, { tree: e.actions, chars: new Set(), ranks: new Set() });
+      const v = r.actVariants.get(sig);
+      v.chars.add(charId(c));
+      if (e.rank !== undefined && e.rank !== '') v.ranks.add(Number(e.rank));
+    }
+    if (e.module) r.modules.add(e.module);
+    for (const l of e.labels || []) r.labels.add(l);
+    if (e.auto !== null && e.auto !== undefined) {
+      const a = e.auto.trim();
+      if (!r.variants.has(a)) r.variants.set(a, new Set());
+      r.variants.get(a).add(charId(c));
+    }
+  }
+}
+
+const patchOf = r => project.patches[r.key];
+// The variant held by most characters is the default when there is no patch.
+function charAuto(r) {
+  let best = null, n = -1;
+  for (const [a, set] of r.variants) if (set.size > n) { best = a; n = set.size; }
+  return best;
+}
+const effectiveAuto = r => patchOf(r) ? (patchOf(r).automation ?? '') : (charAuto(r) ?? '');
+const hasConflict = r => r.variants.size > 1;
+const isSpell = r => r.rt === 'spell';
+// The action set on the most copies (ranks × characters) is the default.
+function charActions(r) {
+  let best = null, n = -1;
+  for (const v of r.actVariants.values()) {
+    const k = v.chars.size * 100 + v.ranks.size;
+    if (k > n) { best = v.tree; n = k; }
+  }
+  return best;
+}
+const effectiveActions = r => patchOf(r) && patchOf(r).actions ? patchOf(r).actions : (charActions(r) || []);
+const hasActions = r => r.actVariants.size > 0 || !!(patchOf(r) && patchOf(r).actions);
+// A feat/item patch made only through its actions leaves the automation string alone.
+const autoPatched = p => p.recordtype !== 'spell' && p.autoSet !== false;
+function labelIssues(acts) {
+  const out = [], seen = new Set();
+  for (const a of acts || []) if (fget(a, 'type') === 'effect') checkEffectText(String(fget(a, 'label')), (lvl, msg) => {
+    if (!seen.has(msg)) { seen.add(msg); out.push({ lvl, msg: 'Effect ' + msg }); }
+  });
+  return out;
+}
+const actionIssues = (acts, heighten, level) => spellIssues(acts, heighten, level).concat(labelIssues(acts));
+const patchIssues = p => (autoPatched(p) ? validate(p.automation) : []).concat(p.actions ? actionIssues(p.actions, p.heighten, p.level) : []);
+const patchSummary = p => [autoPatched(p) && !p.noteOnly ? p.automation : '', p.fields && p.fields.length ? p.fields.map(f => `${f[0]}=${f[2]}`).join(', ') : '', p.actions ? actionsSummary(p.actions) : '', p.note && p.note.trim() ? `note: ${p.note.trim()}` : ''].filter(Boolean).join(' · ');
+
+// ── Item status: custom, renamed, not automatable ──
+// knownItems: item names from every rulebook we know (paid FG modules, free FG modules, Foundry), served by the
+// override app (api/known). Without it only empty items and scrolls/wands are recognised.
+let knownItems = null;
+const GRADES = 'minor|lesser|moderate|greater|major|true';
+// Tolerant keys, best first.
+function itemKeys(name) {
+  let n = norm(name).replace(/\s+/g, ' ');
+  const out = [n];
+  for (let i = 0; i < 2; i++) n = n.replace(new RegExp(`\\s*(?:\\((?!(?:${GRADES})\\))[^()]{1,40}\\)|\\[[^\\]]{1,20}\\])\\s*$`), '')
+    .replace(/,?\s*(?:level|rank|lvl\.?)\s*\d+$/, '').trim();
+  for (const c of [n, /^\+\d /.test(n) ? n.split(' ').slice(1).join(' ') : '']) {
+    if (!c) continue;
+    const m = c.match(new RegExp(`^(.*?)(?:\\s*[-,]\\s*|\\s*\\()(${GRADES})\\)?$`));
+    out.push(m ? `${m[1]} (${m[2]})` : c);
+    const lm = c.match(new RegExp(`^(${GRADES}) (.+)$`));
+    if (lm) out.push(`${lm[2]} (${lm[1]})`);
+    const cm = c.match(/^(.*?), (.+)$/);
+    if (cm) out.push(`${cm[1]} (${cm[2]})`);
+  }
+  return [...new Set(out)];
+}
+function isKnownItem(name) {
+  const keys = itemKeys(name);
+  if (keys.some(k => knownItems.has(k))) return true;
+  const n = keys[keys.length - 1];
+  if (/^\+\d\s/.test(norm(name))) {  // runed: "+2 Greater Striking Flaming Fauchard" -> drop rune words
+    const w = norm(name).split(' ').slice(1);
+    for (let i = 1; i < w.length; i++) if (itemKeys(w.slice(i).join(' ')).some(k => knownItems.has(k))) return true;
+  }
+  return knownItems.has(n);
+}
+// What the generator found out about a sheet item.
+const itemStatus = r => ((project.manual || {}).items?.status || {})[norm(r.name)] || null;
+function itemOrigin(r) {
+  if (r.tab !== 'item' || patchOf(r)) return '';
+  const st = itemStatus(r);
+  if (st) return st.state;
+  if (/\b(scroll|wand)\b/i.test(r.name) && !(knownItems && knownItems.has(norm(r.name)))) return 'spell';
+  const sc = successorOf(r);
+  if (schoolOf(r) || (sc && (sc.name || sc.none))) return 'legacy';
+  if (r.bare) return 'hand';
+  if (!knownItems || isKnownItem(r.name)) return '';
+  return 'hand';
+}
+// The Remaster dropped the magic schools: an item that still has one is a pre-Remaster copy.
+const SCHOOLS = /\b(abjuration|conjuration|divination|enchantment|evocation|illusion|necromancy|transmutation)\b/i;
+const schoolOf = r => ((r.traits || '').match(SCHOOLS) || [])[1] || '';
+// Remaster successors from AoN's legacy -> remaster links (override app, api/successor), looked up in the background.
+const successors = new Map();
+let succTimer = null;
+function lookUpSuccessors() {
+  if (!knownItems) return;
+  const todo = [...rows.values()].filter(r => r.tab === 'item' && !successors.has(norm(r.name))
+    && (schoolOf(r) || (!r.bare && !itemStatus(r) && !isKnownItem(r.name) && !/\b(scroll|wand)\b/i.test(r.name))));
+  let i = 0;
+  const next = () => {
+    const r = todo[i++];
+    if (!r) return;
+    successors.set(norm(r.name), null);  // pending
+    fetch(`api/successor?name=${encodeURIComponent(r.name)}`).then(x => x.json()).then(d => {
+      if (d && d.busy) {  // a generator is running: try this one again later, stop for now
+        successors.delete(norm(r.name));
+        i = todo.length;
+        setTimeout(lookUpSuccessors, 5000);
+        return;
+      }
+      successors.set(norm(r.name), d || {});
+      clearTimeout(succTimer);
+      succTimer = setTimeout(() => { renderTabs(); if (currentTab === 'item') renderList(); }, 300);
+    }).catch(() => successors.set(norm(r.name), {})).finally(next);
+  };
+  next();  // one at a time: AoN lookups are rate-limited and Generate must not wait behind them
+}
+const successorOf = r => successors.get(norm(r.name)) || null;
+const ORIGIN = {
+  legacy: ['⌛ Pre-Remaster', 'warn', ''],
+  hand: ['✎ Not in any rulebook', 'dim', 'Not found in the paid or free FG modules or in Foundry, or the item is empty: typed in by a player, an adventure item, or a pre-Remaster name. Nothing to patch.'],
+  spell: ['✎ Made from a spell', 'dim', 'A scroll or wand built in FG from a spell. Patch the spell instead.'],
+  renamed: ['↪ Renamed copy', 'info', ''],
+  nothing: ['⊘ Not automated anywhere', 'dim', 'Neither FG nor Foundry automates this item (no actions, no rules, no linked effect). The GM applies it by hand.'],
+  effect: ['◇ Foundry has an effect', 'warn', ''],
+  stats: ['✓ Uses its stats', 'ok', 'Weapon, armor or shield: FG uses its damage, AC and runes; there is no automation string to set.'],
+};
+function originInfo(r, o) {
+  const st = itemStatus(r) || {};
+  const [label, cls, tip] = ORIGIN[o];
+  if (o === 'renamed') {
+    const p = Object.values(project.patches).find(q => q.recordtype === 'item' && norm(q.name) === norm(st.record));
+    return [label, cls, `Copy of the rulebook item "${st.record}" under another name. ${p ? `A patch for "${st.record}" exists; it fixes the rulebook record, not this renamed sheet copy. Re-add "${st.record}" from the library to get it.` : 'Nothing to fix on the rulebook item.'}`];
+  }
+  if (o === 'legacy') {
+    const sc = successorOf(r);
+    const why = schoolOf(r) ? `it still has the magic school trait "${schoolOf(r)}", which the Remaster removed` : `AoN lists "${sc.legacy}" as the old version`;
+    const succ = sc === null ? 'Remaster version: looking it up…'
+      : sc.name ? `Remaster version: ${sc.name} (${sc.source}).${sc.legacy && schoolOf(r) ? ` Old version: ${sc.legacy}.` : ''}`
+      : sc.none ? `No Remaster version on Archives of Nethys (${sc.legacy}${/^Pathfinder #|Adventure|Society/.test(sc.legacy) ? ', an adventure item' : ', dropped in the Remaster'}).`
+      : 'No Remaster version found on Archives of Nethys.';
+    return [label + (sc && sc.name ? ` → ${sc.name}` : ''), cls, `Pre-Remaster version: ${why}.${r.source ? ` Source on the sheet: ${r.source}.` : ''} ${succ} Not patched: the overrides cover the Remaster books only.`];
+  }
+  if (o === 'effect') return [label, cls, `Foundry links "${st.effect}" to this item, but nothing has been translated to FG yet. A candidate for a manual patch.`];
+  return [label, cls, tip];
+}
+
+function rowIssues(r) {
+  const out = [];
+  const origin = itemOrigin(r);
+  if (origin) return [{ lvl: 'info', msg: originInfo(r, origin)[2] || originInfo(r, origin)[0], origin }];
+  if (isSpell(r)) {
+    out.push(...actionIssues(effectiveActions(r), r.heighten, r.level));
+    if (r.actVariants.size > 1 && !patchOf(r)) out.push({ lvl: 'info', msg: `${r.actVariants.size} different action sets across copies` });
+  } else if (r.rt) {
+    if (hasConflict(r) && !patchOf(r)) out.push({ lvl: 'warn', msg: `Conflict: ${r.variants.size} versions across characters` });
+    if (charAuto(r) === null && !patchOf(r)) out.push({ lvl: 'info', msg: 'Automation not in export' });
+    else out.push(...validate(effectiveAuto(r)));
+  }
+  if (r.rt && !isSpell(r) && hasActions(r)) out.push(...actionIssues(effectiveActions(r)));
+  if (!r.rt) {
+    const seen = new Set();
+    for (const l of r.labels) checkEffectText(l, (lvl, msg) => { if (!seen.has(msg)) { seen.add(msg); out.push({ lvl, msg: 'Effect ' + msg }); } });
+    if (seen.size && (r.owner === 'feat' || r.owner === 'item')) out.push({ lvl: 'info', msg: `Fix it on the ${r.owner} "${r.name}": its activity is built from the ${r.owner}'s actions` });
+  }
+  return out;
+}
+
+function ensurePatch(r) {
+  if (!project.patches[r.key] && isSpell(r)) {
+    project.patches[r.key] = { recordtype: 'spell', name: r.recName, parent: '', module: '', source: r.source || '',
+      actions: clone(charActions(r) || []), heighten: r.heighten, level: r.level, include: true, label: r.recName };
+  }
+  if (!project.patches[r.key]) {
+    project.patches[r.key] = { recordtype: r.rt, name: r.recName, parent: r.parent || '', module: '', source: r.source || '',
+      automation: charAuto(r) ?? '', include: true, label: r.name };
+  }
+  return project.patches[r.key];
+}
+
+// ══ Loading ═══════════════════════════════════════════════════════════════════
+
+async function loadFiles(files) {
+  const msgs = [];
+  for (const f of files) {
+    const text = await f.text();
+    try {
+      if (/\.json$/i.test(f.name)) {
+        const d = JSON.parse(text);
+        if (d.format === 'pf2e-patch-proposals') { msgs.push(importProposals(d)); markDirty(); continue; }
+        openProject(d); msgs.push(`opened ${f.name}`); continue;
+      }
+      const doc = new DOMParser().parseFromString(text, 'application/xml');
+      if (doc.querySelector('parsererror')) throw new Error('not valid XML');
+      const c = extractChar(doc, f.name);
+      project.chars = project.chars.filter(x => x.file !== c.file).concat(c);
+      msgs.push(`${c.name}: ${c.entries.length} entries`);
+      markDirty();
+    } catch (err) {
+      msgs.push(`${f.name}: ${err.message}`);
+    }
+  }
+  rebuildRows();
+  renderAll();
+  toast(msgs.join(' · '));
+}
+
+// Proposal files (format pf2e-patch-proposals) become unticked patches; existing patches win.
+function importProposals(d) {
+  let added = 0, kept = 0;
+  for (const q of d.proposals || []) {
+    if (!RECORD_TYPES[q.recordtype]) continue;
+    if (project.patches[q.key]) { kept++; continue; }
+    if (q.noteOnly) {
+      project.patches[q.key] = { recordtype: q.recordtype, name: q.name, parent: q.parent || '', module: q.module || '', source: q.source || '',
+        note: q.tablenote || '', noteOnly: true, include: false, label: q.name, autoSet: false,
+        proposal: { rules: q.rules || [], precision: null, evidence: q.evidence || [], problems: q.problems || [], note: q.note || '',
+          table: q.table || [], chars: q.chars || [], ruleset: d.ruleset } };
+      added++;
+      continue;
+    }
+    if (Array.isArray(q.actions) && q.recordtype !== 'spell') q.itemActions = q.itemActions || q.actions;
+    if (Array.isArray(q.actions) && q.recordtype === 'spell') {
+      project.patches[q.key] = { recordtype: q.recordtype, name: q.name, parent: '', module: q.module || '', source: q.source || '',
+        actions: q.actions, include: false, label: q.name, note: q.tablenote || '',
+        proposal: { rules: q.rules || [], precision: q.precision ?? null, evidence: q.evidence || [], problems: q.problems || [],
+          note: q.note || '', table: q.table || [], chars: q.chars || [], ruleset: d.ruleset, origActions: q.actions } };
+      added++;
+      continue;
+    }
+    project.patches[q.key] = { recordtype: q.recordtype, name: q.name, parent: q.parent || '', module: q.module || '', source: q.source || '',
+      automation: q.automation ?? '', include: false, label: q.name, note: q.tablenote || '',
+      ...(q.automation == null ? { autoSet: false } : {}),
+      ...(Array.isArray(q.fields) && q.fields.length ? { fields: q.fields, fieldsOld: q.fieldsOld || {} } : {}),
+      ...(Array.isArray(q.itemActions) ? { actions: q.itemActions } : {}),
+      proposal: { rules: q.rules || [], precision: q.precision ?? null, evidence: q.evidence || [], problems: q.problems || [],
+        note: q.note || '', chars: q.chars || [], ruleset: d.ruleset } };
+    added++;
+  }
+  if (d.category) {
+    project.manual = project.manual || {};
+    project.manual[d.category] = { list: d.manual || [], noFoundry: d.no_foundry_record || [], summary: d.summary || null,
+      ...(d.item_status ? { status: d.item_status } : {}) };
+  }
+  return `proposals: ${added} added (unticked)${kept ? `, ${kept} kept existing patch` : ''}`;
+}
+
+function openProject(p) {
+  if (p.format !== 'pf2e-patch-builder') throw new Error('not a Patch Builder project');
+  const base = newProject();
+  project = Object.assign(base, p, { ext: Object.assign(base.ext, p.ext || {}) });
+  for (const c of project.chars) c.entries = c.entries.map(e => Object.assign(
+    { rt: '', recName: e.name, sub: '', source: '', module: '', parent: '', level: '', auto: '', labels: [] }, e));
+  selectedKey = null;
+  dirty = false;
+}
+
+function removeChar(file) {
+  project.chars = project.chars.filter(c => c.file !== file);
+  markDirty();
+  rebuildRows();
+  renderAll();
+}
+
+// ══ Rendering ═════════════════════════════════════════════════════════════════
+
+const charColor = file => {
+  const i = project.chars.findIndex(c => c.file === file);
+  return `hsl(${(i * 67 + 260) % 360} 65% var(--chip-l, 62%))`;
+};
+const charChips = set => [...set].map(f => {
+  const c = project.chars.find(x => x.file === f);
+  return `<span class="chip" style="color:${charColor(f)}" title="${esc(f)}">${esc(c ? c.name : f)}</span>`;
+}).join('');
+const issueHtml = list => list.map(i => `<li class="${i.lvl}">${i.lvl === 'error' ? '✖' : i.lvl === 'warn' ? '⚠' : 'ℹ'} ${esc(i.msg)}</li>`).join('');
+
+function renderAll() {
+  $('campaign').value = project.campaign;
+  renderChars();
+  renderTabs();
+  renderList();
+  renderEditor();
+}
+
+function renderChars() {
+  const el = $('chars');
+  if (!project.chars.length) {
+    el.innerHTML = '<span class="hint">No characters loaded. Add FG character exports (.xml) with the button or drag them in.</span>';
+  } else {
+    const picked = $('f-char').value;
+    el.innerHTML = project.chars.map(c => `<span class="char-pill${picked === c.file ? ' active' : ''}" data-pick="${esc(c.file)}" title="Show only ${esc(c.name)}'s entries; click again to show everyone"><span style="color:${charColor(c.file)}">●</span>
+      ${esc(c.name)} <small>L${c.level} ${esc(c.classes)} · ${esc(c.file)}</small>
+      <button data-remove="${esc(c.file)}" title="Remove character">×</button></span>`).join('');
+  }
+  const sel = $('f-char'), cur = sel.value;
+  sel.innerHTML = '<option value="">All characters</option>' +
+    project.chars.map(c => `<option value="${esc(c.file)}">${esc(c.name)}</option>`).join('');
+  sel.value = project.chars.some(c => c.file === cur) ? cur : '';
+  const bs = $('f-book'), bcur = bs.value;
+  const books = [...new Set([...rows.values()].map(r => r.source).filter(Boolean))].sort();
+  bs.innerHTML = '<option value="">All rulebooks</option>' + books.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+  bs.value = books.includes(bcur) ? bcur : '';
+}
+
+function visibleRows(tab) {
+  const q = norm($('f-search').value), who = $('f-char').value, book = $('f-book').value;
+  const onlyIssues = $('f-issues').checked, onlyPatched = $('f-patched').checked, onlyProposed = $('f-proposed').checked;
+  const onlyCustom = $('f-custom').checked;
+  return [...rows.values()].filter(r => (!tab || r.tab === tab)
+    && (!who || r.chars.has(who))
+    && (!book || r.source === book)
+    && (!q || norm(r.name + ' ' + r.sub + ' ' + effectiveAuto(r) + ' ' + r.source).includes(q))
+    && (!onlyPatched || (patchOf(r) && patchOf(r).include))
+    && (!onlyProposed || (patchOf(r) && patchOf(r).proposal))
+    && (!onlyCustom || ['hand', 'spell', 'legacy'].includes(itemOrigin(r)))
+    && (!onlyIssues || rowIssues(r).some(i => i.lvl !== 'info' || i.msg === 'No automation')))
+    .sort((a, b) => String(a.sub).localeCompare(String(b.sub)) || a.name.localeCompare(b.name));
+}
+
+function renderTabs() {
+  $('tabs').innerHTML = TABS.map(([id, label]) => {
+    let n = '';
+    if (id === 'export') n = Object.values(project.patches).filter(p => p.include).length;
+    else if (id === 'health') n = [...rows.values()].reduce((k, r) => k + rowIssues(r).filter(i => i.lvl !== 'info').length, 0);
+    else n = [...rows.values()].filter(r => r.tab === id).length;
+    return `<button data-tab="${id}" class="${id === currentTab ? 'active' : ''}">${label}<span class="n">${n}</span></button>`;
+  }).join('');
+}
+
+function statusCell(r) {
+  const p = patchOf(r), iss = rowIssues(r);
+  const worst = iss.find(i => i.lvl === 'error') || iss.find(i => i.lvl === 'warn') || iss.find(i => i.msg === 'No automation') || iss.find(i => i.origin);
+  let s = '';
+  if (p && p.include) s += '<span class="ok">● patch</span> ';
+  else if (p && p.proposal) s += '<span class="dim">◇ proposed</span> ';
+  else if (p) s += '<span class="dim">○ patch off</span> ';
+  if (worst && worst.origin) { const [label, cls, tip] = originInfo(r, worst.origin); s += `<span class="${cls}" title="${esc(tip)}">${esc(label)}</span>`; }
+  else if (worst) s += `<span class="${worst.lvl}" title="${esc(iss.map(i => i.msg).join('\n'))}">${worst.lvl === 'error' ? '✖' : worst.lvl === 'warn' ? '⚠' : '∅'} ${esc(worst.msg.slice(0, 40))}</span>`;
+  return s;
+}
+
+// Column sort: click a header; again reverses; a third click returns to the default order (type, then name).
+let sortCol = '', sortDir = 1;
+const plain = h => String(h || '').replace(/<[^>]*>/g, '').trim().toLowerCase();
+const SORT_KEYS = {
+  name: r => r.name.toLowerCase(), type: r => String(r.sub).toLowerCase(), source: r => String(r.source || '').toLowerCase(),
+  module: r => [...r.modules].join(', ').toLowerCase(), lvl: r => Number(r.level) || 0, chars: r => r.chars.size,
+  detail: r => (isSpell(r) ? actionsSummary(effectiveActions(r)) : effectiveAuto(r) || '').toLowerCase(),
+  status: r => plain(statusCell(r)),
+};
+function sortRows(list) {
+  const f = SORT_KEYS[sortCol];
+  if (!f) return list;
+  return list.map(r => [f(r), r]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1].name.localeCompare(b[1].name)) * sortDir).map(x => x[1]);
+}
+function th(col, label) {
+  const on = sortCol === col;
+  return `<th data-sort="${col}" aria-sort="${on ? (sortDir > 0 ? 'ascending' : 'descending') : 'none'}" title="Sort by ${esc(label.toLowerCase())}">${label}${on ? `<span class="dir">${sortDir > 0 ? '▲' : '▼'}</span>` : ''}</th>`;
+}
+
+function renderList() {
+  const el = $('list');
+  $('filters').style.display = currentTab === 'export' ? 'none' : '';
+  if (!project.chars.length && currentTab !== 'export') {
+    el.innerHTML = `<div id="empty"><p>Load one or more Fantasy Grounds character exports for this campaign.</p>
+      <p>Entries from all characters are merged; edit automation strings, then export a ready-to-install extension.</p></div>`;
+    return;
+  }
+  if (currentTab === 'health') return renderHealth(el);
+  if (currentTab === 'export') return renderExport(el);
+  const list = sortRows(visibleRows(currentTab));
+  const patchable = list.some(r => r.rt);
+  const withPatch = list.filter(r => patchOf(r));
+  const nIn = withPatch.filter(r => patchOf(r).include).length;
+  $('f-count').textContent = withPatch.length ? `${nIn} of ${withPatch.length} shown included` : '';
+  const head = `<tr><th class="cb">${withPatch.length ? `<input type="checkbox" id="l-incall" title="Include or exclude every shown entry that has a patch or proposal" ${nIn && nIn === withPatch.length ? 'checked' : ''}>` : ''}</th>${th('name', 'Name')}${th('type', 'Type')}${th('source', 'Source')}${patchable ? th('module', 'Module') : ''}${th('lvl', 'Lvl')}${th('chars', 'Characters')}
+    ${th('detail', currentTab === 'spell' ? 'Actions' : patchable ? 'Automation' : 'Details')}${th('status', 'Status')}</tr>`;
+  const body = list.map(r => {
+    const a = effectiveAuto(r);
+    const detail = isSpell(r) ? esc(actionsSummary(effectiveActions(r))) || '<span class="dim">—</span>'
+      : r.rt ? (charAuto(r) === null && !patchOf(r) ? '<span class="dim">(not in export)</span>' : esc(a) || '<span class="dim">—</span>')
+      : esc([r.info, ...r.labels].filter(Boolean).join(' · '));
+    const p = patchOf(r);
+    const cb = p ? `<input type="checkbox" data-inc="${esc(r.key)}" title="Include in patch" ${p.include ? 'checked' : ''}>` : '';
+    return `<tr data-key="${esc(r.key)}" class="${r.key === selectedKey ? 'sel' : ''}"><td class="cb">${cb}</td><td>${esc(r.name)}${hasConflict(r) ? ' <span class="warn" title="Characters disagree">⇄</span>' : ''}</td>
+      <td>${esc(r.sub)}</td><td class="dim">${esc(r.source)}</td>${patchable ? `<td class="dim">${esc([...r.modules].join(', '))}</td>` : ''}
+      <td>${esc(r.level)}</td><td>${charChips(r.chars)}</td><td class="auto" title="${esc(detail.replace(/<[^>]*>/g, ''))}"><div class="clamp">${detail}</div></td><td class="st">${statusCell(r)}</td></tr>`;
+  }).join('');
+  el.innerHTML = list.length ? `<table><thead>${head}</thead><tbody>${body}</tbody></table>` : '<p class="note">Nothing matches.</p>';
+  const all = $('l-incall');
+  if (all) all.indeterminate = nIn > 0 && nIn < withPatch.length;
+}
+
+function setInclude(key, on) {
+  const p = project.patches[key];
+  if (!p) return;
+  p.include = on;
+  markDirty();
+  renderTabs();
+  renderList();
+  if (key === selectedKey) renderEditor();
+}
+
+function renderHealth(el) {
+  const showMissing = $('f-missing') ? $('f-missing').checked : false;
+  const items = [];
+  for (const r of visibleRows(null)) for (const i of rowIssues(r)) {
+    if (i.lvl === 'info' && !(showMissing && i.msg === 'No automation')) continue;
+    items.push({ r, i });
+  }
+  const order = { error: 0, warn: 1, info: 2 };
+  items.sort((a, b) => order[a.i.lvl] - order[b.i.lvl] || a.r.name.localeCompare(b.r.name));
+  const count = l => items.filter(x => x.i.lvl === l).length;
+  el.innerHTML = `<p class="note"><span class="err">${count('error')} errors</span> · <span class="warn">${count('warn')} warnings</span>
+    · <label><input type="checkbox" id="f-missing" ${showMissing ? 'checked' : ''}> list entries with no automation (${count('info')})</label></p>
+    <table><thead><tr><th></th><th>Entry</th><th>Type</th><th>Characters</th><th>Issue</th></tr></thead><tbody>` +
+    items.map(({ r, i }) => `<tr data-key="${esc(r.key)}" data-goto="1"><td class="${i.lvl}">${i.lvl === 'error' ? '✖' : i.lvl === 'warn' ? '⚠' : '∅'}</td>
+      <td>${esc(r.name)}</td><td class="dim">${esc(r.rt ? RECORD_TYPES[r.rt].label.split(' (')[0] : r.tab)}</td><td>${charChips(r.chars)}</td><td>${esc(i.msg)}</td></tr>`).join('') +
+    '</tbody></table>';
+}
+
+// ── Editor ──
+
+// "Update data": runs setup.sh on the server (and/or clears the AoN cache), shows its output live.
+function setupUpdate(setBusy) {
+  const d = $('upd');
+  let timer = null;
+  const poll = async () => {
+    const st = await (await fetch('api/update')).json();
+    const log = $('upd-log');
+    log.hidden = false;
+    log.textContent = st.lines.join('\n') || 'Starting…';
+    log.scrollTop = log.scrollHeight;
+    $('upd-start').disabled = st.running;
+    setBusy(st.running);
+    if (st.running) { timer = setTimeout(poll, 2000); return; }
+    textCache.clear(); successors.clear();
+    if (st.code === 0) {
+      toast('Data updated. Generate again to use it.');
+      knownItems = null;
+      fetch('api/known').then(r => r.json()).then(k => { knownItems = new Set(k.items.flatMap(itemKeys)); renderAll(); lookUpSuccessors(); });
+    }
+  };
+  $('btn-update').onclick = () => {
+    d.showModal();
+    fetch('api/update').then(r => r.json()).then(st => { if (st.running || st.lines.length) poll(); });
+    $('upd-check').innerHTML = '<li class="dim">Checking what changed…</li>';
+    fetch('api/update/check').then(r => r.json()).then(c => {
+      $('upd-check').innerHTML = c.items.map(i => `<li class="${i.ok === false ? 'warn' : i.ok ? 'ok' : 'dim'}">${i.ok === false ? '•' : i.ok ? '✓' : '?'} ${esc(i.text)}</li>`).join('')
+        + `<li><b>${c.need ? 'An update is worth it.' : 'Nothing to update.'}</b></li>`;
+      $('upd-data').checked = c.need;
+    }).catch(() => { $('upd-check').innerHTML = '<li class="dim">Could not check; you can still update.</li>'; });
+  };
+  $('upd-close').onclick = () => d.close();
+  $('upd-start').onclick = async () => {
+    const res = await fetch('api/update', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: $('upd-data').checked, aon: $('upd-aon').checked }) });
+    if (!res.ok) return toast((await res.json()).error || 'Update failed to start.');
+    clearTimeout(timer);
+    poll();
+  };
+}
+
+// Rules text from every source (served by the override app): buttons under the title, a reading panel on click.
+const textCache = new Map();
+let rulesState = null;
+function renderEditor() {
+  renderEditorInner();
+  const r = rows.get(selectedKey) || (project.patches[selectedKey] && orphanRow(selectedKey));
+  if (!r || !document.querySelector('meta[name="override-app"]')) return;
+  const p = patchOf(r);
+  const type = (p && p.recordtype) || r.rt || (r.tab === 'activity' ? 'activity' : '');
+  const name = (p && p.name) || r.recName || r.name;
+  if (!type || !name) return;
+  const host = document.createElement('div');
+  host.className = 'sources';
+  host.innerHTML = '<span>Rules text:</span> <span class="dim">loading…</span>';
+  const anchor = $('editor').querySelector('p.note');
+  if (anchor) anchor.after(host); else $('editor').prepend(host);
+  const k = `${type}|${norm(name)}`;
+  const show = list => {
+    host.innerHTML = list.length ? '<span>Rules text:</span> ' + list.map((t, i) =>
+      `<button data-rules="${i}" data-kind="${esc(t.source)}" title="Read the ${esc(t.title)} text">${esc(t.title)}</button>`).join('')
+      : '<span class="dim">No rules text found in any source.</span>';
+    host.querySelectorAll('[data-rules]').forEach(b => b.onclick = () => openRules(name, list, Number(b.dataset.rules)));
+  };
+  if (textCache.has(k)) return show(textCache.get(k));
+  fetch(`api/text?type=${encodeURIComponent(type)}&name=${encodeURIComponent(name)}`).then(res => res.json())
+    .then(d => { textCache.set(k, d.texts || []); if (host.isConnected) show(d.texts || []); })
+    .catch(() => { if (host.isConnected) host.innerHTML = '<span class="dim">Rules text unavailable.</span>'; });
+}
+function openRules(name, list, i) {
+  rulesState = { name, list, i };
+  $('rules-title').textContent = name;
+  const t = list[i];
+  $('rules-tabs').innerHTML = list.map((x, j) => `<button data-src="${j}" class="${j === i ? 'active' : ''}">${esc(x.title)}</button>`).join('');
+  $('rules-tabs').querySelectorAll('[data-src]').forEach(b => b.onclick = () => openRules(name, list, Number(b.dataset.src)));
+  $('rules-body').innerHTML = t.html + `<p class="src-note">${t.source === 'paid' ? `${t.note ? esc(t.note) + ' ' : ''}From your paid FG module. Shown here only; never exported.`
+    : t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">Open on Archives of Nethys</a>` : ''}</p>`;
+  const d = $('rules');
+  if (!d.open) d.showModal();
+  $('rules-body').scrollTop = 0;
+}
+$('rules-close').onclick = () => $('rules').close();
+$('rules').addEventListener('click', e => { if (e.target === $('rules')) $('rules').close(); });
+
+function renderEditorInner() {
+  const el = $('editor');
+  const r = rows.get(selectedKey) || (project.patches[selectedKey] && orphanRow(selectedKey));
+  if (!r) { el.innerHTML = '<p class="note">Select an entry to review or edit its automation.</p>'; return; }
+  if (isSpell(r)) return renderSpellEditor(el, r);
+  if (!r.rt) {
+    el.innerHTML = `<h2>${esc(r.name)}</h2><p class="note">${esc(r.sub)} · display only.</p>${charChips(r.chars)}
+      ${r.labels.size ? `<label>Effect labels</label><pre>${esc([...r.labels].join('\n'))}</pre>` : ''}
+      <ul class="issues">${issueHtml(rowIssues(r))}</ul>`;
+    return;
+  }
+  const p = patchOf(r);
+  const val = effectiveAuto(r);
+  const typeOpts = Object.entries(RECORD_TYPES).map(([k, t]) => `<option value="${k}" ${(p ? p.recordtype : r.rt) === k ? 'selected' : ''}>${esc(t.label)}</option>`).join('');
+  const parentLabel = RECORD_TYPES[p ? p.recordtype : r.rt].parent;
+  const variants = [...r.variants].map(([a, set]) => `<div class="variant ${a === val ? 'current' : ''}">${charChips(set)}
+    <code>${esc(a) || '<span class="dim">(empty)</span>'}</code><button class="btn btn-small" data-use="${esc(a)}">Use this</button></div>`).join('');
+  el.innerHTML = `<h2>${esc(r.name)}</h2>
+    <p class="note">${esc(r.sub)}${r.source ? ' · ' + esc(r.source) : ''}${r.modules.size ? ' · linked module: ' + esc([...r.modules].join(', ')) : ''}</p>
+    ${charChips(r.chars)}
+    ${r.variants.size > 1 ? `<label class="warn">⇄ Characters disagree. Pick the version for the patch:</label>${variants}` : ''}
+    ${p && p.proposal ? `<div class="variant current"><b>Proposed</b> by rule ${esc(p.proposal.rules.join(', '))}${p.proposal.precision != null
+      ? ` · ${Math.round(p.proposal.precision * 100)}% precise on stock data` : ' · not calibrated (no stock example)'}
+      ${(p.proposal.evidence || []).map(e => `<code>“${esc(e)}”</code>`).join('')}
+      ${(p.proposal.problems || []).map(e => `<span class="warn">⚠ ${esc(e)}</span>`).join('<br>')}
+      ${p.proposal.note ? `<span class="warn">⚖ ${esc(p.proposal.note)}</span>` : ''}
+      <span class="note">Tick “Include in patch” to use it.</span></div>` : ''}
+    ${p && p.fields && p.fields.length ? fieldsBlock(p) : ''}
+    <label for="e-auto">Automation string</label>
+    <textarea id="e-auto" spellcheck="false">${esc(val)}</textarea>
+    <ul class="issues" id="e-issues">${issueHtml(validate(val))}</ul>
+    <label for="e-note">Table note <span class="dim">(our own warning, appended to the record's description in FG; leave empty for none)</span></label>
+    <textarea id="e-note" spellcheck="true" rows="2" placeholder="e.g. FG rolls the base damage at every rank; at 10th rank use …">${esc(p ? (p.note || '') : '')}</textarea>
+    <label class="inline"><input type="checkbox" id="e-include" ${p && p.include ? 'checked' : ''}> Include in patch</label>
+    <details ${p ? 'open' : ''}><summary class="note" style="cursor:pointer">Match settings (record lookup in modules)</summary>
+      <label for="e-type">Record type</label><select id="e-type">${typeOpts}</select>
+      <label for="e-name">Record name (case-insensitive)</label><input type="text" id="e-name" value="${esc(p ? p.name : r.recName)}">
+      <label for="e-parent">${esc(parentLabel || 'Parent')} filter ${parentLabel ? '' : '(not used for this type)'}</label>
+      <input type="text" id="e-parent" value="${esc(p ? p.parent : r.parent)}" ${parentLabel ? '' : 'disabled'} placeholder="any">
+      <label for="e-source">Source filter (character copies only)</label>
+      <input type="text" id="e-source" value="${esc(p ? (p.source || '') : r.source)}" placeholder="any">
+      <label for="e-module">Module filter</label><input type="text" id="e-module" list="dl-modules" value="${esc(p ? p.module : '')}" placeholder="any module">
+      <datalist id="dl-modules">${knownModules().map(m => `<option value="${esc(m)}">`).join('')}</datalist>
+      <p class="note">Source is compared with the <code>source</code> of entries already on character sheets (<code>/pf2patch chars</code>); library records name their source differently, so it is not used there. Module filter is the internal module name (e.g. <code>PF2-ORC-Player Core 2</code>) or a book name (<code>Player Core</code> also matches a module named <code>… - Player Core</code> or <code>…-Player Core</code>); separate alternatives with <code>|</code>. Generated proposals list the paid modules that have the record. Feats and items in an export don't say which module they came from; leave empty to patch every loaded copy.</p>
+    </details>
+    <div class="row-btns">
+      ${charAuto(r) !== null ? '<button class="btn btn-small" id="e-reset">Reset to character value</button>' : ''}
+      ${p ? '<button class="btn btn-small" id="e-drop">Remove from project</button>' : ''}
+    </div>
+    ${hasActions(r) ? `<h3>Activity actions</h3><p class="note">On a sheet these sit in the ${esc(r.rt)}'s activity, built from the library ${esc(r.rt)}'s actions. Patching them fixes the library ${esc(r.rt)}; <code>/pf2patch chars apply</code> updates existing activities.</p>${actionsBlock(r)}` : ''}
+    <details class="cheat"><summary>Keyword cheat-sheet</summary>
+      ${CHEATS.map(([s, d]) => `<button class="snip" data-snip="${esc(s)}">${esc(s)}<span>${esc(d)}</span></button>`).join('')}
+      <p class="note">Don't use <code>[strength +2]</code>-style keywords: the 21c dispatcher throws and skips the rest of the entry.
+      Effect tags are case-sensitive; bonus types: circumstance, item, status. No [ ] inside an effect (use {LVL}-style variables): the parser splits at every bracket. Patches change module records only, so a feat already on a sheet keeps its old copy (re-add it).</p>
+    </details>`;
+}
+
+// ── Spell editor: damage/heal lines are editable, other actions are kept as they are ──
+
+const opts = (list, cur) => list.map(([v, l]) => `<option value="${v}" ${v === (cur || '') ? 'selected' : ''}>${esc(l)}</option>`).join('');
+
+function actionsBlock(r) {
+  const acts = effectiveActions(r), hs = isSpell(r) ? heightenScaling(r.heighten, r.level) : null;
+  const cur = actionsSig(acts);
+  const variants = [...r.actVariants].sort((a, b) => Math.min(...a[1].ranks) - Math.min(...b[1].ranks)).map(([sig, v]) =>
+    `<div class="variant ${sig === cur ? 'current' : ''}">${charChips(v.chars)} ${v.ranks.size ? `<span class="dim">rank ${[...v.ranks].sort((a, b) => a - b).join(', ')}</span>` : ''}
+    <code>${esc(actionsSummary(v.tree)) || '<span class="dim">(no actions)</span>'}</code><button class="btn btn-small" data-usesig="${esc(sig)}">Use this</button></div>`).join('');
+  const field = (a, l, k, val, w = 4) => `<input type="text" size="${w}" data-a="${a}" data-l="${l}" data-k="${k}" value="${esc(val)}">`;
+  const select = (a, l, k, list, val) => `<select data-a="${a}" data-l="${l}" data-k="${k}">${opts(list, val)}</select>`;
+  const actHtml = acts.map((a, i) => {
+    const ty = fget(a, 'type'), lines = a.l[LINE_LISTS[ty]];
+    const body = lines ? `<table class="lines"><tbody>${lines.map((l, j) => `<tr>
+        <td>${field(i, j, 'dice', fget(l, 'dice'), 5)} × ${select(i, j, 'dicestat', DICE_STATS, fget(l, 'dicestat'))}
+          + ${field(i, j, 'dicemod', fget(l, 'dicemod', 0) || '', 2)} dice</td>
+        <td>+ ${field(i, j, 'bonus', fget(l, 'bonus', 0) || '', 3)} + ${select(i, j, 'stat', BONUS_STATS, fget(l, 'stat'))}
+          × ${field(i, j, 'statmult', fget(l, 'statmult', 1), 3)}</td>
+        ${ty === 'damage' ? `<td>${field(i, j, 'type', fget(l, 'type'), 8)}</td>` : ''}
+        <td><button class="btn btn-small" data-sp="delline" data-a="${i}" data-l="${j}" title="Remove line">−</button></td></tr>`).join('')}</tbody></table>
+        <button class="btn btn-small" data-sp="addline" data-a="${i}">+ line</button>`
+      : ty === 'effect' ? `<input type="text" data-a="${i}" data-l="-1" data-k="label" value="${esc(fget(a, 'label'))}" spellcheck="false"
+          title="Effect label: name; TAG: value type, filter; …">
+          <span class="dim">${esc([fget(a, 'resultstate'), fget(a, 'durmod') ? `${fget(a, 'durmod')} ${fget(a, 'durunit')}` : ''].filter(Boolean).join(' · '))}</span>`
+      : `<p class="note">${esc(actionsSummary([a]))} (kept as is)</p>`;
+    return `<div class="action"><b>Action ${i + 1}: ${esc(ty || '?')}</b>
+      <button class="btn btn-small" data-sp="dup" data-a="${i}">Duplicate</button>
+      <button class="btn btn-small" data-sp="del" data-a="${i}">Remove</button>${body}</div>`;
+  }).join('');
+  return `${r.actVariants.size > 1 ? `<label>Copies on character sheets (pick one as the starting point):</label>${variants}` : ''}
+    ${actHtml || '<p class="note">No actions.</p>'}
+    <div class="row-btns"><button class="btn btn-small" data-sp="adddmg">+ damage action</button>
+      ${hs && hs.stat ? `<button class="btn btn-small" data-sp="scale" title="Dice × ${STAT_LABEL[hs.stat]}; a flat bonus becomes ${STAT_LABEL[hs.stat]} × bonus">Scale with rank (${STAT_LABEL[hs.stat]}) — review after</button>` : ''}</div>
+    <ul class="issues" id="a-issues">${issueHtml(actionIssues(acts, r.heighten, r.level))}</ul>`;
+}
+
+function renderSpellEditor(el, r) {
+  const p = patchOf(r), hs = heightenScaling(r.heighten, r.level);
+  el.innerHTML = `<h2>${esc(r.recName)}</h2>
+    <p class="note">${esc(r.sub)}${r.source ? ' · ' + esc(r.source) : ''} · rank ${esc(r.level)}${hs ? ` · heightened (+${hs.step})` : ''}</p>
+    ${charChips(r.chars)}
+    ${p && p.proposal ? proposalPanel(p) : ''}
+    <label>Actions</label>${p && p.noteOnly ? '<p class="note">Note only: the actions below are left as they are in the library.</p>' : ''}${actionsBlock(r)}
+    <label for="e-note">Table note <span class="dim">(our own warning, appended to the record's description in FG; leave empty for none)</span></label>
+    <textarea id="e-note" spellcheck="true" rows="2" placeholder="e.g. FG rolls the base damage at every rank; at 10th rank use …">${esc(p ? (p.note || '') : '')}</textarea>
+    <label class="inline"><input type="checkbox" id="e-include" ${p && p.include ? 'checked' : ''}> Include in patch</label>
+    <details ${p ? 'open' : ''}><summary class="note" style="cursor:pointer">Match settings (record lookup in modules)</summary>
+      <label for="e-name">Spell name (case-insensitive; tags like (S) are stripped on character copies)</label>
+      <input type="text" id="e-name" value="${esc(p ? p.name : r.recName)}">
+      <label for="e-source">Source filter (character copies only)</label>
+      <input type="text" id="e-source" value="${esc(p ? (p.source || '') : r.source)}" placeholder="any">
+      <label for="e-module">Module filter</label><input type="text" id="e-module" list="dl-modules" value="${esc(p ? p.module : '')}" placeholder="any module">
+      <datalist id="dl-modules">${knownModules().map(m => `<option value="${esc(m)}">`).join('')}</datalist>
+    </details>
+    <div class="row-btns">${p ? '<button class="btn btn-small" id="e-drop">Remove from project</button>' : ''}</div>
+    <p class="note">The patch replaces the spell's whole action list. Lines × a rank stat use the rank of the slot the copy sits in, so one copy is right at every rank.</p>`;
+}
+
+function fieldsBlock(p) {
+  return `<label>Fields set on the record</label><table class="ranks"><thead><tr><th>Field</th><th>Paid record</th><th>Patched</th></tr></thead><tbody>
+    ${p.fields.map(([n, ty, v], i) => `<tr><td><code>${esc(n)}</code></td><td class="dim">${esc((p.fieldsOld || {})[n] ?? '')}</td>
+      <td><input type="text" data-field="${i}" value="${esc(v)}" size="28"></td></tr>`).join('')}</tbody></table>`;
+}
+
+function proposalPanel(p) {
+  const q = p.proposal, t = q.table || [];
+  const rowsHtml = t.map(x => `<tr class="${x.paid.split(' or ').includes(x.expected) ? '' : 'diff'}"><td>${x.rank}</td><td>${esc(x.kind)}</td>
+    <td>${esc(x.expected)}</td><td>${esc(x.paid)}</td><td class="${x.patched.split(' or ').includes(x.expected) ? 'ok' : 'error'}">${esc(x.patched)}</td></tr>`).join('');
+  return `<div class="variant current proposal"><b>Proposed</b> · ${esc((q.rules || []).join(', '))}
+    ${(q.evidence || []).map(e => `<code>${esc(e)}</code>`).join('')}
+    ${q.note ? `<span class="warn">⚖ ${esc(q.note)}</span>` : ''}
+    ${t.length ? `<table class="ranks"><thead><tr><th>Rank</th><th></th><th>Expected</th><th>Paid record</th><th>Patched</th></tr></thead><tbody>${rowsHtml}</tbody></table>` : ''}
+    <span class="note">The table shows the generated version; if you edit the lines below, check the rolls there. Tick “Include in patch” to use it.</span></div>`;
+}
+
+function spellEdit(fn) {
+  const r = rows.get(selectedKey) || orphanRow(selectedKey);
+  const fresh = !patchOf(r), p = ensurePatch(r);
+  if (isSpell(r) && !p.actions) { p.actions = clone(charActions(r) || []); p.noteOnly = false; }
+  if (!isSpell(r)) {
+    if (fresh) p.autoSet = false;
+    if (!p.actions) p.actions = clone(charActions(r) || []);
+  }
+  fn(p.actions, p);
+  p.include = true;
+  markDirty();
+}
+
+function spellFieldChanged(t) {
+  const a = +t.dataset.a, l = +t.dataset.l, k = t.dataset.k;
+  spellEdit(acts => {
+    if (l === -1) return fset(acts[a], k, 'string', t.value);
+    const line = acts[a].l[LINE_LISTS[fget(acts[a], 'type')]][l];
+    if (k === 'dice') fset(line, 'dice', 'dice', t.value.trim());
+    else if (['bonus', 'dicemod', 'statmult'].includes(k)) fset(line, k, 'number', Number(t.value) || (k === 'statmult' ? 1 : 0));
+    else fset(line, k, 'string', t.value);
+  });
+  const r = rows.get(selectedKey) || orphanRow(selectedKey);
+  $('e-include').checked = true;
+  $('a-issues').innerHTML = issueHtml(actionIssues(effectiveActions(r), r.heighten, r.level));
+  refreshRow();
+}
+
+function spellButton(t) {
+  const a = +t.dataset.a, l = +t.dataset.l, what = t.dataset.sp;
+  const r = rows.get(selectedKey) || orphanRow(selectedKey);
+  const hs = heightenScaling(r.heighten, r.level);
+  spellEdit(acts => {
+    const lines = i => acts[i].l[LINE_LISTS[fget(acts[i], 'type')]];
+    if (what === 'dup') acts.splice(a + 1, 0, clone(acts[a]));
+    if (what === 'del') acts.splice(a, 1);
+    if (what === 'addline') lines(a).push({ f: [['dice', 'dice', 'd6'], ['statmult', 'number', 1]], l: {} });
+    if (what === 'delline') lines(a).splice(l, 1);
+    if (what === 'adddmg') acts.push({ f: [['type', 'string', 'damage']], l: { damagelist: [{ f: [['dice', 'dice', 'd6'], ['statmult', 'number', 1]], l: {} }] } });
+    if (what === 'scale' && hs && hs.stat) {
+      for (const act of acts) for (const line of act.l[LINE_LISTS[fget(act, 'type')]] || []) {
+        const s = scaledLine(line, hs);
+        if (!s) continue;
+        fset(line, 'dice', 'dice', s.dice);
+        fset(line, 'dicestat', 'string', hs.stat);
+        fset(line, 'dicemod', 'number', s.dicemod);
+        // A flat bonus that grows with the dice (Force Barrage's +1 per shard) becomes stat × n.
+        const b = Number(fget(line, 'bonus', 0)), per = b / hs.atBase;
+        if (b > 0 && !fget(line, 'stat') && !hs.incCount && Number.isInteger(per)) {
+          fset(line, 'stat', 'string', hs.stat);
+          fset(line, 'statmult', 'number', per);
+          fset(line, 'bonus', 'number', 0);
+        }
+      }
+    }
+  });
+  renderTabs();
+  renderList();
+  renderEditor();
+}
+
+function knownModules() {
+  const s = new Set();
+  for (const r of rows.values()) for (const m of r.modules) s.add(m);
+  for (const p of Object.values(project.patches)) if (p.module) s.add(p.module);
+  ['PF2-ORC-Player Core', 'PF2-ORC-Player Core 2', 'PF2-ORC-GM Core'].forEach(m => s.add(m));
+  return [...s].sort();
+}
+
+// A patch whose characters were removed still lives in the project.
+function orphanRow(key) {
+  const p = project.patches[key];
+  return { key, tab: 'export', rt: p.recordtype, name: p.label || p.name, recName: p.name, sub: RECORD_TYPES[p.recordtype].label,
+    source: '', parent: p.parent, modules: new Set(), level: p.level || '', labels: new Set(), chars: new Set(), variants: new Map(),
+    actVariants: new Map(), heighten: p.heighten || '' };
+}
+
+function editorChanged(field) {
+  const r = rows.get(selectedKey) || orphanRow(selectedKey);
+  const p = ensurePatch(r);
+  const v = id => $(id) ? $(id).value : '';
+  if (field === 'auto') { p.automation = v('e-auto'); p.autoSet = true; p.noteOnly = false; p.include = true; $('e-include').checked = true; }
+  if (field === 'include') p.include = $('e-include').checked;
+  if (field === 'type') { p.recordtype = v('e-type'); }
+  if (field === 'name') p.name = v('e-name');
+  if (field === 'parent') p.parent = v('e-parent');
+  if (field === 'module') p.module = v('e-module');
+  if (field === 'source') p.source = v('e-source');
+  if (field === 'note') { p.note = v('e-note'); if (p.note.trim()) { p.include = true; $('e-include').checked = true; } }
+  markDirty();
+  if (field === 'auto') $('e-issues').innerHTML = issueHtml(validate(p.automation));
+  if (field === 'type') renderEditor();
+  refreshRow();
+}
+
+// Re-render the list without stealing focus from the editor.
+let refreshTimer = null;
+function refreshRow() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => { renderTabs(); if (currentTab !== 'export') renderList(); }, 250);
+}
+
+// ══ Export ════════════════════════════════════════════════════════════════════
+
+function slugify(s) { return norm(s).normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'campaign'; }
+function identOf(s) {
+  const id = String(s || '').normalize('NFKD').replace(/[^A-Za-z0-9]+/g, ' ').trim().split(' ')
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('') || 'Campaign';
+  return /^\d/.test(id) ? 'C' + id : id;
+}
+function extSettings() {
+  const e = project.ext, camp = project.campaign.trim() || 'Campaign';
+  const ident = identOf(camp);
+  return {
+    name: e.name.trim() || `PF2e Patches: ${camp}`,
+    file: (e.file.trim() || `${slugify(camp)}-patches`).replace(/\.ext$/i, ''),
+    version: e.version.trim() || '0.1.0', author: e.author.trim(), loadorder: e.loadorder.trim(), minrelease: e.minrelease.trim(),
+    description: e.description.trim() || `Automation patches for the ${camp} campaign. /pf2patch list|apply|revert|chars`,
+    runtime: `PF2Patch_${ident}`, data: `PF2PatchData_${ident}`, slash: `pf2patch_${ident.toLowerCase()}`,
+  };
+}
+
+function includedPatches() {
+  const seen = new Map(), dupes = [];
+  for (const [key, p] of Object.entries(project.patches)) {
+    if (!p.include) continue;
+    const k = `${p.recordtype}|${norm(p.name)}|${norm(p.parent)}|${norm(p.module)}`;
+    if (seen.has(k)) { dupes.push(p.name); continue; }
+    seen.set(k, { ...p, key });
+  }
+  const list = [...seen.values()].sort((a, b) => a.recordtype.localeCompare(b.recordtype) || a.name.localeCompare(b.name));
+  return { list, dupes };
+}
+
+// Lua string literal with every non-ASCII byte as a \ddd escape (valid in 5.1 and 5.3).
+function luaStr(s) {
+  let o = '"';
+  for (const b of new TextEncoder().encode(String(s))) {
+    if (b === 34) o += '\\"';
+    else if (b === 92) o += '\\\\';
+    else if (b < 32 || b > 126) o += '\\' + String(b).padStart(3, '0');
+    else o += String.fromCharCode(b);
+  }
+  return o + '"';
+}
+const xmlEsc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+  .replace(/[^\x20-\x7e\t\n]/g, c => `&#${c.codePointAt(0)};`);
+
+function genPatchData(x, list = includedPatches().list) {
+  const lines = [
+    '-- Generated by Patch Builder (fg-pf2e-patch-builder). Edit the project, not this file.',
+    `-- Campaign: ${luaStr(project.campaign).slice(1, -1)}`,
+    '',
+    'local tInfo = {',
+    `\tname = ${luaStr(x.name)},`,
+    `\tversion = ${luaStr(x.version)},`,
+    `\tslash = ${luaStr(x.slash)},`,
+    '};',
+    '',
+    'local aPatches = {',
+  ];
+  for (const p of list) {
+    const parts = [`recordtype = ${luaStr(p.recordtype)}`, `name = ${luaStr(p.name.trim())}`];
+    if (p.parent && p.parent.trim() && RECORD_TYPES[p.recordtype].parent) parts.push(`parent = ${luaStr(p.parent.trim())}`);
+    if (p.module && p.module.trim()) parts.push(`module = ${luaStr(p.module.trim())}`);
+    if (p.source && p.source.trim()) parts.push(`source = ${luaStr(p.source.trim())}`);
+    if (p.note && p.note.trim()) parts.push(`note = ${luaStr(p.note.trim())}`);
+    const r = rows.get(p.key);
+    if (p.recordtype === 'spell' && !p.actions) {
+      if (p.note && p.note.trim()) lines.push(`\t{ ${parts.join(', ')} },`);
+      continue;
+    }
+    if (p.recordtype === 'spell') {
+      const sig = actionsSig(p.actions);
+      parts.push(`actions = ${luaActions(p.actions)}`, `sig = ${luaStr(sig)}`);
+      const orig = r ? [...r.actVariants.keys()].filter(s => s !== sig) : [];
+      if (orig.length) parts.push(`original = { ${orig.map(luaStr).join(', ')} }`);
+      lines.push(`\t{ ${parts.join(', ')} },`);
+      continue;
+    }
+    if (p.actions) {
+      const sig = actionsSig(p.actions);
+      const orig = r ? [...r.actVariants.keys()].filter(s => s !== sig) : [];
+      lines.push(`\t{ ${parts.concat(`actions = ${luaActions(p.actions)}`, `sig = ${luaStr(sig)}`,
+        orig.length ? [`original = { ${orig.map(luaStr).join(', ')} }`] : []).join(', ')} },`);
+    }
+    if (p.fields && p.fields.length) {
+      const fp = parts.filter(x => !x.startsWith('note ='));
+      const fsig = p.fields.map(([n, ty, v]) => `${n}=${ty === 'number' ? numCanon(v) : String(v).trim()}`).join(';');
+      const old = Object.keys(p.fieldsOld || {}).length
+        ? [p.fields.map(([n, ty]) => `${n}=${ty === 'number' ? numCanon((p.fieldsOld || {})[n] ?? 0) : String((p.fieldsOld || {})[n] ?? '').trim()}`).join(';')] : [];
+      lines.push(`\t{ ${fp.concat(`fields = { ${p.fields.map(([n, ty, v]) => `{ ${luaStr(n)}, ${luaStr(ty)}, ${ty === 'number' ? numCanon(v) : luaStr(String(v).trim())} }`).join(', ')} }`,
+        old.filter(o => o !== fsig).length ? [`original = { ${old.filter(o => o !== fsig).map(luaStr).join(', ')} }`] : []).join(', ')} },`);
+    }
+    if (!autoPatched(p) || (p.noteOnly && !p.actions)) {
+      if (!p.actions && p.note && p.note.trim()) lines.push(`\t{ ${parts.join(', ')} },`);
+      continue;
+    }
+    parts.push(`automation = ${luaStr(p.automation.trim())}`);
+    // Values seen on the exported characters: /pf2patch chars apply may replace these.
+    const orig = r ? [...r.variants.keys()].filter(a => a && a !== p.automation.trim()) : [];
+    if (orig.length) parts.push(`original = { ${orig.map(luaStr).join(', ')} }`);
+    lines.push(`\t{ ${parts.join(', ')} },`);
+  }
+  lines.push('};', '', 'function onInit()', `\t${x.runtime}.setup(aPatches, tInfo);`, 'end', '');
+  return lines.join('\n');
+}
+
+// Action trees as Lua: { f = { { name, type, value } }, l = { [list] = { ... } } }; dice as FG's die list.
+function luaTree(t) {
+  const val = ([, ty, v]) => ty === 'dice'
+    ? `{ ${Object.entries(diceCounts(v)).sort().flatMap(([d, n]) => Array(n).fill(luaStr(d))).join(', ')} }`
+    : ty === 'number' ? numCanon(v) : luaStr(String(v).trim());
+  const f = t.f.filter(([, ty]) => ACTION_FIELD_TYPES.has(ty)).map(x => `{ ${luaStr(x[0])}, ${luaStr(x[1])}, ${val(x)} }`);
+  const l = Object.entries(t.l).map(([n, items]) => `[${luaStr(n)}] = { ${items.map(luaTree).join(', ')} }`);
+  return `{ f = { ${f.join(', ')} }, l = { ${l.join(', ')} } }`;
+}
+const luaActions = list => `{ ${(list || []).map(luaTree).join(', ')} }`;
+
+function genExtensionXml(x) {
+  const opt = (tag, v, ind) => v ? `${ind}<${tag}>${xmlEsc(v)}</${tag}>\n` : '';
+  return `<?xml version="1.0" encoding="iso-8859-1"?>
+<!-- Generated by Patch Builder (fg-pf2e-patch-builder). -->
+<root version="3.0" release="21.0">
+	<properties>
+		<name>${xmlEsc(x.name)}</name>
+		<version>${xmlEsc(x.version)}</version>
+		<author>${xmlEsc(x.author)}</author>
+		<description>${xmlEsc(x.description)}</description>
+${opt('loadorder', x.loadorder, '\t\t')}		<ruleset>
+			<name>PFRPG2</name>
+${opt('minrelease', x.minrelease, '\t\t\t')}		</ruleset>
+	</properties>
+
+	<announcement text="${xmlEsc(`${x.name} v${x.version} - /pf2patch list`)}" font="emotefont" />
+
+	<base>
+		<script name="${x.runtime}" file="scripts/patch_runtime.lua" />
+		<script name="${x.data}" file="scripts/patch_data.lua" />
+	</base>
+</root>
+`;
+}
+
+// Minimal stored (uncompressed) zip writer: enough for an .ext, works offline.
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function makeZip(files) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  const d = new Date();
+  const dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  const dosDate = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  let offset = 0;
+  for (const [name, text] of files) {
+    const nameB = enc.encode(name), data = typeof text === 'string' ? enc.encode(text) : text, crc = crc32(data);
+    const hdr = (sig, extra) => {
+      const b = new DataView(new ArrayBuffer(extra ? 46 : 30));
+      let i = 0;
+      const u32 = v => { b.setUint32(i, v, true); i += 4; }, u16 = v => { b.setUint16(i, v, true); i += 2; };
+      u32(sig); if (extra) u16(20); u16(20); u16(0x0800); u16(0); u16(dosTime); u16(dosDate);
+      u32(crc); u32(data.length); u32(data.length); u16(nameB.length); u16(0);
+      if (extra) { u16(0); u16(0); u16(0); u32(0); u32(offset); }
+      return new Uint8Array(b.buffer);
+    };
+    const local = hdr(0x04034b50, false);
+    central.push(hdr(0x02014b50, true), nameB);
+    parts.push(local, nameB, data);
+    offset += local.length + nameB.length + data.length;
+  }
+  const cdSize = central.reduce((n, p) => n + p.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: 'application/zip' });
+}
+
+function download(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+// Split modes: one extension, one per rulebook (the record's source book), one per character.
+// A patch several characters share goes into each of their files; loading several is harmless
+// (same value, written once), but /pf2patch revert in one of them undoes the shared records too.
+const SPLITS = { one: 'One extension for everything', book: 'One extension per rulebook', char: 'One extension per character' };
+function splitGroups(list, mode) {
+  if (mode !== 'book' && mode !== 'char') return [['', list]];
+  const groups = new Map();
+  const add = (g, p) => { if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); };
+  for (const p of list) {
+    const r = rows.get(p.key);
+    if (mode === 'book') add((r && r.source) || p.source || 'Other books', p);
+    else if (r && r.chars.size) for (const f of r.chars) add((project.chars.find(c => c.file === f) || {}).name || f, p);
+    else add('No character', p);
+  }
+  return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+}
+function groupSettings(x, g) {
+  if (!g) return x;
+  const id = identOf(g);
+  return { ...x, name: `${x.name} (${g})`, file: `${x.file}-${slugify(g)}`, runtime: `${x.runtime}_${id}`, data: `${x.data}_${id}`,
+    slash: `${x.slash}_${id.toLowerCase()}`, description: `${x.description} Part: ${g}.` };
+}
+function buildExt(x, list) {
+  return makeZip([
+    ['extension.xml', genExtensionXml(x)],
+    ['scripts/patch_data.lua', genPatchData(x, list)],
+    ['scripts/patch_runtime.lua', $('patch-runtime').textContent], // embedded by embed_runtime.py
+  ]);
+}
+async function exportExt() {
+  const x = extSettings(), { list } = includedPatches();
+  if (!list.length) return toast('No patches are included.');
+  const bad = list.filter(p => patchIssues(p).some(i => i.lvl === 'error'));
+  if (bad.length && !confirm(`${bad.length} included patch(es) have errors (${bad.map(p => p.name).join(', ')}). Export anyway?`)) return;
+  const groups = splitGroups(list, project.ext.split);
+  if (groups.length === 1 && !groups[0][0]) {
+    download(`${x.file}.ext`, buildExt(x, list));
+    return toast(`Exported ${x.file}.ext with ${list.length} patches.`);
+  }
+  const files = [];
+  for (const [g, l] of groups) {
+    const gx = groupSettings(x, g);
+    files.push([`${gx.file}.ext`, new Uint8Array(await buildExt(gx, l).arrayBuffer())]);
+  }
+  download(`${x.file}-${project.ext.split === 'char' ? 'per-character' : 'per-rulebook'}.zip`, makeZip(files));
+  toast(`Exported ${files.length} extensions in one .zip. Unzip the .ext files into your FG extensions folder.`);
+}
+
+function saveProject() {
+  project.campaign = $('campaign').value;
+  // Keep the file small: drop empty and derivable entry fields (restored by openProject).
+  const slim = e => Object.fromEntries(Object.entries(e).filter(([k, v]) =>
+    v !== '' && !(k === 'recName' && v === e.name) && !(Array.isArray(v) && !v.length)));
+  const out = { ...project, chars: project.chars.map(c => ({ ...c, entries: c.entries.map(slim) })) };
+  const blob = new Blob([JSON.stringify(out)], { type: 'application/json' });
+  download(`${extSettings().file}.json`, blob);
+  dirty = false;
+}
+
+function manualHtml() {
+  const m = project.manual || {};
+  return Object.entries(m).map(([cat, v]) => {
+    const real = v.list.filter(x => !/^not in the paid modules/.test(x.reason));
+    const other = v.list.length - real.length;
+    return `<h3>Needs a person: ${esc(cat)}</h3>
+      ${v.summary ? `<p class="note">${esc(Object.entries(v.summary).map(([k, n]) => `${k.replace(/_/g, ' ')}: ${n}`).join(' · '))}</p>` : ''}
+      ${real.length ? `<table><thead><tr><th>Record</th><th>Why no proposal</th></tr></thead><tbody>
+        ${real.map(x => `<tr><td>${esc(x.name)}</td><td class="dim">${esc(x.reason)}${(x.errata || []).map(e =>
+          `<br><span class="warn">Errata, ${esc(e.section)}:</span> ${esc(e.text)}`).join('')}</td></tr>`).join('')}</tbody></table>` : '<p class="note">Nothing.</p>'}
+      ${other ? `<details><summary class="note" style="cursor:pointer">${other} entries not in the paid modules (custom names, pre-Remaster, other books)</summary>
+        <p class="note">${esc(v.list.filter(x => /^not in the paid modules/.test(x.reason)).map(x => x.name).join(' · '))}</p></details>` : ''}`;
+  }).join('');
+}
+
+// "PZOSMWPZO12004FG|Pathfinder 2 - GM Core|GM Core|Player Core 2" -> "GM Core, Player Core 2" (full filter on hover).
+function moduleLabel(m) {
+  const alts = String(m || '').split('|').map(a => a.trim()).filter(Boolean);
+  const books = alts.filter(a => !/^PZO/.test(a) && !/^Pathfinder 2 - /.test(a));
+  return [...new Set(books.length ? books : alts)].join(', ');
+}
+
+function renderExport(el) {
+  const x = extSettings(), e = project.ext, { list, dupes } = includedPatches();
+  const field = (id, label, ph) => `<label for="x-${id}">${label}</label><input type="text" id="x-${id}" data-ext="${id}" value="${esc(e[id])}" placeholder="${esc(ph)}">`;
+  const all = Object.entries(project.patches).sort((a, b) => a[1].name.localeCompare(b[1].name));
+  el.innerHTML = `<h3>Extension</h3>
+    <div id="export-form">
+      ${field('name', 'Name', x.name)}${field('file', 'File name', x.file + '.ext')}${field('version', 'Version', '0.1.0')}
+      ${field('author', 'Author', '')}${field('description', 'Description', x.description)}
+      ${field('loadorder', 'Load order', 'none (0)')}${field('minrelease', 'Min ruleset release', 'any (21c is release 21.0)')}
+      <label for="x-split">Patch files</label>
+      <select id="x-split" data-ext="split">${Object.entries(SPLITS).map(([k, v]) => `<option value="${k}" ${(e.split || 'one') === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+    </div>
+    ${(e.split === 'book' || e.split === 'char') && list.length ? `<p class="note">Files: ${splitGroups(list, e.split).map(([g, l]) =>
+      `${esc(groupSettings(x, g).file)}.ext (${l.length}, <code>/${esc(groupSettings(x, g).slash)}</code>)`).join(', ')}.
+      ${e.split === 'char' ? 'Shared entries go into each character\'s file. Reverting one file also undoes records the others share.' : ''}
+      With several files loaded, use each file's own chat command; <code>/pf2patch</code> reaches only one of them.</p>` : ''}
+    <p class="note">Scripts: <code>${x.runtime}</code> + <code>${x.data}</code>; chat command <code>/pf2patch</code> and <code>/${x.slash}</code> (list · apply · revert · chars preview · chars apply). Host only.</p>
+    ${manualHtml()}
+    ${dupes.length ? `<p class="warn">⚠ Duplicate patches skipped: ${esc(dupes.join(', '))}</p>` : ''}
+    <div class="row-btns"><button class="btn btn-primary" id="x-export">${(e.split === 'book' || e.split === 'char') ? `Export ${splitGroups(list, e.split).length} extensions as .zip (${list.length} patches)` : `Export ${esc(x.file)}.ext (${list.length} patches)`}</button>
+      <button class="btn" id="x-preview">Preview patch_data.lua</button></div>
+    <pre id="x-pre" hidden></pre>
+    <h3>Patches in project</h3>
+    ${all.length ? `<table><thead><tr><th>In</th><th>Record</th><th>Type</th><th>Filters</th><th>Automation</th><th>Status</th></tr></thead><tbody>
+      ${all.map(([k, p]) => {
+        const iss = patchIssues(p).filter(i => i.lvl !== 'info'), r = rows.get(k);
+        return `<tr data-key="${esc(k)}"><td><input type="checkbox" data-inc="${esc(k)}" ${p.include ? 'checked' : ''}></td>
+          <td>${esc(p.name)}${r ? '' : ' <span class="dim" title="No loaded character has this entry">(no character)</span>'}</td>
+          <td class="dim">${esc(RECORD_TYPES[p.recordtype].label.split(' (')[0])}</td>
+          <td class="dim" title="${esc(p.module || '')}">${esc([p.parent, moduleLabel(p.module)].filter(Boolean).join(' · ') || 'any module')}</td>
+          <td class="auto">${esc(patchSummary(p))}</td><td class="st"><ul class="issues">${issueHtml(iss) || '<li class="ok">✓</li>'}</ul></td></tr>`;
+      }).join('')}</tbody></table>` : '<p class="note">No patches yet. Edit an entry\'s automation to add one.</p>'}`;
+}
+
+// ══ Events ════════════════════════════════════════════════════════════════════
+
+let toastTimer = null;
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.style.display = 'none'; }, 5000);
+}
+
+$('btn-load').onclick = () => $('in-chars').click();
+// Optional: a local server that adds <meta name="override-app"> to the page and answers api/* can offer one-click
+// "load party + generate". Opened as a plain file, the page skips all of this and makes no requests.
+(async () => {
+  if (!document.querySelector('meta[name="override-app"]')) return;  // plain page
+  try {
+    const info = await (await fetch('api/info')).json();
+    if (!info || info.app !== 'override-app') return;
+    $('gen-cat').innerHTML = info.categories.map(c => `<option value="${esc(c)}">${esc(c[0].toUpperCase() + c.slice(1))}</option>`).join('');
+    $('btn-gen').hidden = $('gen-cat').hidden = $('btn-fixall').hidden = $('btn-update').hidden = false;
+    setupUpdate(busy => { $('btn-gen').disabled = $('btn-fixall').disabled = busy; });
+    fetch('api/known').then(r => r.json()).then(k => { knownItems = new Set(k.items.flatMap(itemKeys)); renderAll(); lookUpSuccessors(); }).catch(() => {});
+    $('btn-gen').title = `Load ${info.exports.length} exports from ${info.exportDir} and generate proposals`;
+    const generate = async cat => {
+      const res = await fetch('api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: cat }) });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || res.statusText);
+      const files = d.exports.map(x => new File([x.xml], x.file, { type: 'application/xml' }));
+      files.push(new File([JSON.stringify(d.proposals)], `${d.proposals.category}-proposals.json`, { type: 'application/json' }));
+      await loadFiles(files);
+      lookUpSuccessors();
+      return d.proposals.category;
+    };
+    const busy = on => { $('btn-gen').disabled = $('btn-fixall').disabled = on; };
+    $('btn-gen').onclick = async () => {
+      busy(true);
+      try {
+        const cat = await generate($('gen-cat').value);
+        currentTab = { spells: 'spell', items: 'item', feats: 'feat', 'class features': 'class', ancestries: 'ancestry', backgrounds: 'background' }[cat] || 'spell'; $('f-proposed').checked = true; renderAll();
+      } catch (err) { toast(`Generate failed: ${err.message}`); }
+      busy(false);
+    };
+    // Every category, then every proposal included: the "just fix it" path. Review stays possible afterwards.
+    $('btn-fixall').onclick = async () => {
+      busy(true);
+      const label = $('btn-fixall').textContent, failed = [];
+      for (const [i, cat] of info.categories.entries()) {
+        $('btn-fixall').textContent = `Generating ${cat} (${i + 1} of ${info.categories.length})…`;
+        try { await generate(cat); } catch (err) { failed.push(`${cat}: ${err.message}`); }
+      }
+      let n = 0;
+      for (const p of Object.values(project.patches)) if (p.proposal && !p.include) { p.include = true; n++; }
+      markDirty();
+      $('btn-fixall').textContent = label;
+      busy(false);
+      currentTab = 'export'; renderAll();
+      toast(failed.length ? `Included ${n} proposals. Failed: ${failed.join('; ')}` : `Included ${n} proposals from ${info.categories.length} categories. Export when ready.`);
+    };
+  } catch { /* plain static hosting: no app */ }
+})();
+$('btn-open').onclick = () => $('in-project').click();
+$('btn-save').onclick = saveProject;
+$('in-chars').onchange = e => { loadFiles([...e.target.files]); e.target.value = ''; };
+$('in-project').onchange = e => { loadFiles([...e.target.files]); e.target.value = ''; };
+$('campaign').oninput = e => { project.campaign = e.target.value; markDirty(); if (currentTab === 'export') renderList(); };
+['f-search', 'f-issues', 'f-patched', 'f-proposed', 'f-custom', 'f-book'].forEach(id => $(id).addEventListener('input', renderList));
+$('f-char').addEventListener('input', () => { renderChars(); renderList(); });
+
+$('btn-theme').onclick = () => {
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const cur = document.documentElement.dataset.theme || (dark ? 'dark' : 'light');
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('pb-theme', next); } catch (_) { /* private mode */ }
+};
+try { const t = localStorage.getItem('pb-theme'); if (t) document.documentElement.dataset.theme = t; } catch (_) { /* ignore */ }
+
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (t.dataset.remove) return removeChar(t.dataset.remove);
+  const pill = t.closest('[data-pick]');
+  if (pill) {
+    $('f-char').value = $('f-char').value === pill.dataset.pick ? '' : pill.dataset.pick;
+    if (currentTab === 'export' || currentTab === 'health') currentTab = 'spell';
+    renderChars(); renderTabs(); return renderList();
+  }
+  if (t.dataset.tab) { currentTab = t.dataset.tab; renderTabs(); renderList(); return; }
+  const sorter = t.closest('th[data-sort]');
+  if (sorter) {
+    const c = sorter.dataset.sort;
+    if (sortCol !== c) { sortCol = c; sortDir = 1; } else if (sortDir > 0) sortDir = -1; else sortCol = '';
+    return renderList();
+  }
+  if (t.dataset.inc) return setInclude(t.dataset.inc, t.checked);
+  if (t.id === 'l-incall') {
+    for (const r of visibleRows(currentTab)) { const p = patchOf(r); if (p) p.include = t.checked; }
+    markDirty(); renderTabs(); renderList(); return renderEditor();
+  }
+  if (t.dataset.snip !== undefined) {
+    const ta = $('e-auto'), s = t.dataset.snip;
+    ta.setRangeText(s, ta.selectionStart, ta.selectionEnd, 'end');
+    ta.focus();
+    return editorChanged('auto');
+  }
+  if (t.dataset.use !== undefined) { $('e-auto').value = t.dataset.use; editorChanged('auto'); return renderEditor(); }
+  if (t.dataset.sp) return spellButton(t);
+  if (t.dataset.usesig !== undefined) {
+    const r = rows.get(selectedKey), v = r && r.actVariants.get(t.dataset.usesig);
+    if (v) spellEdit((_, p) => { p.actions = clone(v.tree); });
+    renderTabs(); renderList(); return renderEditor();
+  }
+  if (t.id === 'e-reset') { const r = rows.get(selectedKey); $('e-auto').value = charAuto(r) ?? ''; editorChanged('auto'); return renderEditor(); }
+  if (t.id === 'e-drop') { delete project.patches[selectedKey]; markDirty(); renderTabs(); renderList(); return renderEditor(); }
+  if (t.id === 'x-export') return exportExt().catch(err => toast('Export failed: ' + err.message));
+  if (t.id === 'x-preview') { const pre = $('x-pre'); pre.hidden = !pre.hidden; pre.textContent = genPatchData(extSettings()); return; }
+  if (t.id === 'f-missing') return renderList();
+  const tr = t.closest('tbody tr[data-key]');
+  if (tr && !t.closest('input')) {
+    selectedKey = tr.dataset.key;
+    const r = rows.get(selectedKey);
+    if (tr.dataset.goto && r) { currentTab = r.tab; renderTabs(); }
+    renderList();
+    renderEditor();
+  }
+});
+
+document.addEventListener('input', e => {
+  const t = e.target;
+  const map = { 'e-auto': 'auto', 'e-include': 'include', 'e-type': 'type', 'e-name': 'name', 'e-parent': 'parent', 'e-module': 'module', 'e-source': 'source', 'e-note': 'note' };
+  if (map[t.id]) return editorChanged(map[t.id]);
+  if (t.dataset.field !== undefined) {
+    const p = patchOf(rows.get(selectedKey) || orphanRow(selectedKey));
+    if (p && p.fields) { p.fields[Number(t.dataset.field)][2] = t.value; p.include = true; if ($('e-include')) $('e-include').checked = true; markDirty(); refreshRow(); }
+    return;
+  }
+  if (t.dataset.k) return spellFieldChanged(t);
+  if (t.dataset.ext) {
+    project.ext[t.dataset.ext] = t.value;
+    markDirty();
+    if (t.dataset.ext === 'split') return renderList();
+    const btn = $('x-export'), x = extSettings();
+    if (btn && !['book', 'char'].includes(project.ext.split)) btn.textContent = `Export ${x.file}.ext (${includedPatches().list.length} patches)`;
+  }
+});
+
+// Keyboard review: arrows move the selection through the shown list, Space includes / excludes it.
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea, select, button') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (['health', 'export'].includes(currentTab)) return;
+  const list = sortRows(visibleRows(currentTab));
+  const i = list.findIndex(r => r.key === selectedKey);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'j' || e.key === 'k') {
+    const next = list[Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowDown' || e.key === 'j' ? 1 : -1)))];
+    if (!next) return;
+    e.preventDefault();
+    selectedKey = next.key;
+    renderList(); renderEditor();
+    document.querySelector(`#list tr.sel`)?.scrollIntoView({ block: 'nearest' });
+  } else if (e.key === ' ' && i >= 0) {
+    const p = patchOf(list[i]);
+    if (!p) return;
+    e.preventDefault();
+    setInclude(list[i].key, !p.include);
+  }
+});
+
+let dragDepth = 0;
+document.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
+document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => {
+  e.preventDefault();
+  dragDepth = 0;
+  document.body.classList.remove('dragging');
+  loadFiles([...e.dataTransfer.files]);
+});
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+renderAll();
+</script>
+</body>
+</html>

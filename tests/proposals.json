@@ -1,0 +1,11 @@
+{
+  "format": "pf2e-patch-proposals",
+  "ruleset": "PF2 Release 21c",
+  "category": "feats",
+  "proposals": [
+    { "key": "feat|reach spell|", "recordtype": "feat", "name": "Reach Spell", "automation": "[NONE]",
+      "rules": ["no-automation-needed"], "precision": 1, "evidence": ["Test data"], "chars": ["Alice"] },
+    { "key": "spell|force barrage|", "recordtype": "spell", "name": "Force Barrage", "noteOnly": true,
+      "tablenote": "Test note for the table.", "rules": ["table-note"], "evidence": ["Test data"], "chars": ["Alice"] }
+  ]
+}
