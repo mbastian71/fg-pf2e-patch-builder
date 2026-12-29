@@ -314,7 +314,7 @@ check(tEnv.getActionsSig(tFeatRoots[1]) == tFixture.bonmotSig and string.find(la
 check(string.find(labels(nodeBonMotActivity), "PERC: -3 status", 1, true) ~= nil, "the sheet's Bon Mot activity is updated");
 check(string.find(labels(nodeItemActivity), "SKILL: -2 perception", 1, true) ~= nil, "an item activity with the same name is left alone");
 tSlash.pf2patch(nil, "chars apply");
-check(string.find(aChat[#aChat], "0 updated, 1 skipped (custom automation), 3 already set", 1, true) ~= nil,
+check(string.find(aChat[#aChat], "0 updated, 1 skipped (custom values), 3 already set", 1, true) ~= nil,
 	"chars apply is idempotent (" .. aChat[#aChat] .. ")");
 
 -- Revert restores the stock record.

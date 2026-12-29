@@ -245,33 +245,25 @@ tSlash["pf2patch"](nil, "chars");
 check(nSetCalls == nBefore, "chars preview writes nothing");
 local sPrev = find(aSystem, "chars preview:");
 print("     " .. tostring(sPrev));
--- Alice: Bon Mot (empty), Weapon Spec (Sorcerer, library pre-patch value), Umbral heritage = 3 change.
--- Bob: custom Bon Mot skipped, Bon Mot from "Other Book" ignored? no source filter on patch -> empty -> change;
---        Monk Weapon Specialization does not match parent Sorcerer.
-check(sPrev and string.find(sPrev, "4 would change, 1 skipped (custom automation)", 1, true) ~= nil, "preview counts");
-check(find(aConsole, "Bob / Bon Mot skipped, custom automation") ~= nil, "custom automation reported");
+-- Automation strings are only counted: written without running them, their effects would be missing unnoticed.
+check(sPrev and string.find(sPrev, "0 would change", 1, true) ~= nil and string.find(sPrev, "5 entries have other automation", 1, true) ~= nil, "preview counts other automation");
+check(sPrev and string.find(sPrev, "/fix", 1, true) ~= nil, "... and says what to use instead");
+check(find(aConsole, "Bob / Bon Mot has other automation") ~= nil, "each one is in the console");
 tSlash["pf2patch"](nil, "chars apply");
-check(tev.featlist[1].fields.automation == "[EFFECT char PERC: -2 status]", "char feat copy updated");
-check(tev.specialabilitylist[1].fields.automation == "[EFFECT char DMG: 2 expert; DMG: 3 master]", "char class feature (pre-patch library value) updated");
-check(tev.traitlist[1].fields.automation == "[SENSES Darkvision]", "heritage copy ('Heritage - ' prefix) updated");
-check(sen.featlist[1].fields.automation == "[EFFECT char My own thing]", "custom automation not overwritten");
-check(sen.specialabilitylist[1].fields.automation == "[EFFECT char DMG: 2 expert]", "parent filter on char copies");
-check(find(aConsole, 'chars: Alice / Bon Mot "" %-> "%[EFFECT char PERC: %-2 status%]"') ~= nil, "change logged old -> new");
--- original values from the export are replaceable, and a source filter narrows matches
-sen.featlist[2].fields.automation = "[OLD bon mot]";
+check(nSetCalls == nBefore, "chars apply leaves automation on sheets alone");
+check(tev.featlist[1].fields.automation == "" and sen.featlist[1].fields.automation == "[EFFECT char My own thing]", "... empty or custom");
 aPatches[1].source = "player core 2";
 local rt2 = loadPackage(sRuntime);
 rt2.setup(aPatches, { name = "Second", slash = "second" });
-tSlash["second"](nil, "chars apply");
-check(sen.featlist[2].fields.automation == "[OLD bon mot]", "source filter excludes 'Other Book' copy");
+aSystem = {}; tSlash["second"](nil, "chars");
+check(find(aSystem, "4 entries have other automation") ~= nil, "source filter excludes the 'Other Book' copy");
 aPatches[1].source = nil;
-local rt3 = loadPackage(sRuntime);
-rt3.setup(aPatches, { name = "Third", slash = "third" });
-tSlash["third"](nil, "chars apply");
-check(sen.featlist[2].fields.automation == "[EFFECT char PERC: -2 status]", "export 'original' value is replaceable");
-aSystem = {};
-tSlash["third"](nil, "chars apply");
-check(find(aSystem, "0 updated") ~= nil, "chars apply is idempotent");
+
+-- ── Two patches for the same record ──
+local rt3 = loadPackage(sRuntime); setupDb();
+rt3.setup({ { recordtype = "feat", name = "Bon Mot", automation = "[ANY]" }, { recordtype = "feat", name = "Bon Mot", module = "ModA", automation = "[SPECIFIC]" } }, { name = "Third", slash = "third" });
+check(tModuleRoots["reference.feats"][1].fields.automation == "[SPECIFIC]", "the patch with the module filter wins");
+nBefore = nSetCalls; tSlash["third"](nil, "apply"); check(nSetCalls == nBefore, "... and the two don't overwrite each other on every pass");
 
 -- ── Generated patch_data.lua ──
 if sData then

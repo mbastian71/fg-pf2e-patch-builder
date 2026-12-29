@@ -15,10 +15,10 @@ local RECORD_SOURCES = {
 	classfeature = { { "reference.classes", "classfeatures" }, { "class", "classfeatures" } },
 	lookupdata = { "reference.lookupdata", "lookupdata" },
 	lookupfeature = { { "reference.lookupdata", "lookupdata_features" }, { "lookupdata", "lookupdata_features" } },
-	racialtrait = { { "reference.races", "racialtraits" }, { "reference.ancestries", "racialtraits" }, { "ancestries", "racialtraits" } },
+	racialtrait = { { "reference.races", "racialtraits" }, { "reference.ancestries", "racialtraits" }, { "race", "racialtraits" }, { "ancestries", "racialtraits" } },
 	background = { "reference.backgrounds", "background" },
 	item = { "reference.equipment", "reference.weapon", "reference.armor", "reference.magicitems", "reference.newitems", "item" },
-	spell = { "reference.spells", "spell" },
+	spell = { "reference.spells", "spell", "spelldesc" },
 };
 
 -- Bookkeeping fields left out of the action signature (must match SIG_IGNORE in index.html).
@@ -63,14 +63,31 @@ end
 
 local LEDGER = "pf2patch_records";
 
-local function ledgerEntries()
+-- bAll: also those of other owners, with their name.
+local function ledgerEntries(bAll)
 	local aResult = {};
 	for _, node in pairs(call(DB.getChildren, LEDGER) or {}) do
-		if call(DB.getValue, node, "owner", "") == _tInfo.slash then
-			table.insert(aResult, { node = node, path = call(DB.getValue, node, "path", "") or "" });
+		local sOwner = call(DB.getValue, node, "owner", "");
+		if bAll or sOwner == _tInfo.slash then
+			table.insert(aResult, { node = node, path = call(DB.getValue, node, "path", "") or "", owner = sOwner });
 		end
 	end
 	return aResult;
+end
+
+-- The command comes from the campaign's name: after renaming it, or splitting the extension, the old list has another owner.
+local function otherOwners()
+	local tCount, aText = {}, {};
+	for _, rEntry in ipairs(ledgerEntries(true)) do
+		if rEntry.owner ~= _tInfo.slash then
+			tCount[rEntry.owner] = (tCount[rEntry.owner] or 0) + 1;
+		end
+	end
+	for sOwner, n in pairs(tCount) do
+		table.insert(aText, sOwner .. " (" .. n .. ")");
+	end
+	table.sort(aText);
+	return table.concat(aText, ", ");
 end
 
 local function ledgerAdd(tPaths)
@@ -122,7 +139,8 @@ end
 
 -- Index: type -> lowercased name -> list of { node, path, module, parent }.
 -- Only records that live in a module are indexed; campaign records are left alone.
-local function buildIndex(aErrors)
+-- sOnlyModule: just that module's records, after it was opened.
+local function buildIndex(aErrors, sOnlyModule)
 	local tIndex = {};
 	for _, rPatch in ipairs(_aPatches) do
 		local sType = rPatch.recordtype;
@@ -131,7 +149,7 @@ local function buildIndex(aErrors)
 			for _, rFound in ipairs(collectNodes(sType, aErrors)) do
 				local node = rFound.node;
 				local sModule = call(DB.getModule, node) or "";
-				if sModule ~= "" then
+				if sModule ~= "" and (not sOnlyModule or norm(sModule) == norm(sOnlyModule)) then
 					local sName = norm(call(DB.getValue, node, "name", "") or "");
 					if sName ~= "" then
 						tIndex[sType][sName] = tIndex[sType][sName] or {};
@@ -324,7 +342,8 @@ local function writeActions(nodeRecord, aActions)
 	end
 end
 
--- Players tag spell copies, e.g. "*(S) (B) Force Barrage *". Must match stripSpellTags in index.html.
+-- Players tag spell copies, e.g. "*(S) (B) Force Barrage *"; other extensions and bloodlines add "(AE)", "(Rank 3)" or a
+-- remark in brackets at the end. Must match stripSpellTags in index.html.
 local function stripSpellTags(s)
 	s = string.gsub(s or "", "^[%s%*]*", "");
 	local n;
@@ -332,6 +351,9 @@ local function stripSpellTags(s)
 		s, n = string.gsub(s, "^%([^()][^()]?[^()]?%)%s*", "");
 	until n == 0;
 	s = string.gsub(s, "%s*%*+%s*$", "");
+	while string.find(s, "%([^()]*%)%s*$") and not string.find(string.lower(s), "%(modified%)%s*$") do -- "Anima Invocation (Modified)" is a real name
+		s = string.gsub(s, "%s*%([^()]*%)%s*$", "");
+	end
 	return trim(s);
 end
 
@@ -526,11 +548,30 @@ end
 -- Write every patch whose record differs. Returns counts and the errors.
 local function applyAll(sOnlyModule)
 	local aErrors = {};
-	local tIndex = buildIndex(aErrors);
+	local tIndex = buildIndex(aErrors, sOnlyModule);
 	local tCount = { written = 0, same = 0, missing = 0 };
 	local aMissing = {};
 	local tPatched = {};
-	for _, rPatch in ipairs(_aPatches) do
+	-- Two patches can hit the same record, one for any module and one for this module: the specific one counts.
+	local aOrder, tTaken = {}, {};
+	for _, bSpecific in ipairs({ true, false }) do
+		for _, rPatch in ipairs(_aPatches) do
+			if (norm(rPatch.module) ~= "") == bSpecific then
+				table.insert(aOrder, rPatch);
+			end
+		end
+	end
+	local function takes(rPatch, rRec)
+		local sKind = isActionPatch(rPatch) and "actions" or isFieldPatch(rPatch) and "fields" or hasValue(rPatch) and "automation" or "note";
+		local sKey = sKind .. "|" .. rRec.path;
+		if tTaken[sKey] and tTaken[sKey] ~= rPatch then
+			log(string.format("'%s' in %s: the patch with the module filter is used, the other one skipped", rPatch.name, rRec.module));
+			return false;
+		end
+		tTaken[sKey] = rPatch;
+		return true;
+	end
+	for _, rPatch in ipairs(aOrder) do
 		local aMatches = findMatches(tIndex, rPatch, sOnlyModule);
 		if #aMatches == 0 then
 			if not sOnlyModule then
@@ -538,7 +579,13 @@ local function applyAll(sOnlyModule)
 				table.insert(aMissing, rPatch.name);
 			end
 		end
+		local aMine = {};
 		for _, rRec in ipairs(aMatches) do
+			if takes(rPatch, rRec) then
+				table.insert(aMine, rRec);
+			end
+		end
+		for _, rRec in ipairs(aMine) do
 			local bNote, sNoteErr = ensureNote(rRec.node, rPatch);
 			if sNoteErr then
 				table.insert(aErrors, rRec.path .. " (note): " .. sNoteErr);
@@ -598,7 +645,8 @@ local function run(sOnlyModule, bToChat)
 	end
 end
 
-local function revertAll()
+-- bOthers: also what other patch extensions, or this one under a former name, have changed.
+local function revertAll(bOthers)
 	local aErrors = {};
 	local tIndex = buildIndex(aErrors);
 	local nReverted = 0;
@@ -625,7 +673,7 @@ local function revertAll()
 		end
 	end
 	-- Records patched by an earlier version, whose patch this one no longer has.
-	for _, rEntry in ipairs(ledgerEntries()) do
+	for _, rEntry in ipairs(ledgerEntries(bOthers)) do
 		if tKnown[rEntry.path] then
 			call(DB.deleteNode, rEntry.node);
 		elseif call(DB.findNode, rEntry.path) then
@@ -689,8 +737,9 @@ end
 
 -- ── Character copies (opt-in: /pf2patch chars [preview|apply]) ──
 -- Adding a library record to a PC copies it into a charsheet list, without a link
--- back, so library patches only reach entries added afterwards. This updates the
--- stored automation string on existing copies. It never runs the automation.
+-- back, so library patches only reach entries added afterwards. This updates the actions, fields and notes of
+-- existing copies. Automation strings are only counted: writing the text without running it would leave the
+-- effect out, and make the copy look finished.
 
 local CHAR_LISTS = {
 	feat = { "featlist" },
@@ -792,12 +841,12 @@ local function isReplaceable(rPatch, sOld)
 end
 
 local function charsCommand(bApply)
-	local tTotal = { change = 0, same = 0, custom = 0 };
+	local tTotal = { change = 0, same = 0, custom = 0, auto = 0 };
 	local aErrors = {};
 	local tChars = call(DB.getChildren, "charsheet") or {};
 	for _, nodeChar in pairs(tChars) do
 		local sChar = call(DB.getValue, nodeChar, "name", "") or "?";
-		local tCount = { change = 0, same = 0, custom = 0 };
+		local tCount = { change = 0, same = 0, custom = 0, auto = 0 };
 		for _, rPatch in ipairs(_aPatches) do
 			for _, rList in ipairs(charEntries(nodeChar, rPatch)) do
 				local sList = rList.list;
@@ -810,6 +859,9 @@ local function charsCommand(bApply)
 						local sEntry = call(DB.getValue, nodeEntry, "name", "") or "";
 						if sOld == trim(wantedValue(rPatch)) then
 							tCount.same = tCount.same + 1;
+						elseif not isActionPatch(rPatch) and not isFieldPatch(rPatch) then
+							tCount.auto = tCount.auto + 1;
+							log(string.format('chars: %s / %s has other automation than the patch: "%s"', sChar, sEntry, sOld));
 						elseif not isReplaceable(rPatch, sOld) then
 							tCount.custom = tCount.custom + 1;
 							log(string.format('chars: %s / %s skipped, custom automation "%s"', sChar, sEntry, sOld));
@@ -829,18 +881,21 @@ local function charsCommand(bApply)
 				end
 			end
 		end
-		if tCount.change + tCount.custom > 0 then
-			chat(string.format("%s: %d %s, %d skipped (custom automation), %d already set",
-				sChar, tCount.change, bApply and "updated" or "would change", tCount.custom, tCount.same));
+		if tCount.change + tCount.custom + tCount.auto > 0 then
+			chat(string.format("%s: %d %s, %d skipped (custom values), %d already set, %d with other automation",
+				sChar, tCount.change, bApply and "updated" or "would change", tCount.custom, tCount.same, tCount.auto));
 		end
 		for k, v in pairs(tCount) do
 			tTotal[k] = tTotal[k] + v;
 		end
 	end
-	local s = string.format("chars %s: %d %s, %d skipped (custom automation), %d already set, %d errors",
+	local s = string.format("chars %s: %d %s, %d skipped (custom values), %d already set, %d errors",
 		bApply and "apply" or "preview", tTotal.change, bApply and "updated" or "would change", tTotal.custom, tTotal.same, #aErrors);
 	if not bApply and tTotal.change > 0 then
-		s = s .. ". Details in the console; /" .. _tInfo.slash .. " chars apply to write. Automation is not re-run.";
+		s = s .. ". Details in the console; /" .. _tInfo.slash .. " chars apply to write.";
+	end
+	if tTotal.auto > 0 then
+		s = s .. string.format((string.sub(s, -1) == "." and "" or ".") .. " %d entries have other automation than the patch. That isn't changed here: use /fix (PF2e Character Fixes), or remove the entry and add it again.", tTotal.auto);
 	end
 	log(s);
 	chat(s);
@@ -860,13 +915,18 @@ function onSlashCommand(_, sParams)
 		charsCommand(false);
 	elseif sCmd == "chars apply" then
 		charsCommand(true);
-	elseif sCmd == "revert" then
-		local nReverted, aErrors, nClosed = revertAll();
+	elseif sCmd == "revert" or sCmd == "revert all" then
+		local nReverted, aErrors, nClosed = revertAll(sCmd == "revert all");
 		_bSuspended = true;
 		local s = string.format("reverted %d records, %d errors. Auto-apply paused until /%s apply or reload.",
 			nReverted, #aErrors, _tInfo.slash);
 		if nClosed > 0 then
 			s = s .. string.format(" %d more are in modules that aren't open: open those and revert again.", nClosed);
+		end
+		local sOthers = sCmd == "revert" and otherOwners() or "";
+		if sOthers ~= "" then
+			s = s .. " Not reverted, because patched by another extension or under a former campaign name: " .. sOthers
+				.. ". /" .. _tInfo.slash .. " revert all undoes those too.";
 		end
 		log(s);
 		chat(s);
@@ -874,7 +934,7 @@ function onSlashCommand(_, sParams)
 			Debug.chat(_tInfo.name .. " error: " .. sErr);
 		end
 	else
-		chat("usage: /" .. _tInfo.slash .. " [list|apply|revert|chars preview|chars apply]");
+		chat("usage: /" .. _tInfo.slash .. " [list|apply|revert|revert all|chars preview|chars apply]");
 	end
 end
 
@@ -916,9 +976,9 @@ function setup(aPatches, tInfo)
 		_tInfo[k] = v;
 	end
 	_bSetup = true;
-	Comm.registerSlashHandler(_tInfo.slash, onSlashCommand, "[list|apply|revert|chars [preview|apply]]");
+	Comm.registerSlashHandler(_tInfo.slash, onSlashCommand, "[list|apply|revert [all]|chars [preview|apply]]");
 	if _tInfo.slash ~= "pf2patch" then
-		Comm.registerSlashHandler("pf2patch", onSlashCommand, "[list|apply|revert|chars [preview|apply]]");
+		Comm.registerSlashHandler("pf2patch", onSlashCommand, "[list|apply|revert [all]|chars [preview|apply]]");
 	end
 	hookModuleLoad();
 	run(nil, false);

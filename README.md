@@ -66,6 +66,8 @@ Treat its answers as leads and check them against the rules text. Patch Builder 
   edits on those records, not just automation. It also covers records from an earlier version of the extension whose patch you have
   removed since: revert, then `apply`. Their modules must be open. (Extensions exported with version 0.1.0 didn't keep that list yet: run their
   `revert` before you replace them.)
+- If you renamed the campaign here or switched between one file and split files, `revert` names the records patched under the former name;
+  `/pf2patch revert all` undoes those too.
 - `/pf2patch_<campaign> …` is the same command under a per-campaign name. If two
   patch extensions are enabled, the last one loaded owns `/pf2patch`.
 
@@ -74,17 +76,16 @@ Treat its answers as leads and check them against the rules text. Patch Builder 
 Adding a library record to a PC copies it onto the sheet (`featlist`,
 `specialabilitylist`, `traitlist`, `inventorylist`). The copy does not link back to
 the module record, so a library patch only affects entries added afterwards. For
-existing characters, either re-add the entry, or:
+existing characters, one of these:
 
-- `/pf2patch chars` (preview) lists, per character, the copies a patch would change.
-  Details go to the console.
-- `/pf2patch chars apply` writes the patch string onto those copies, but only where
-  the copy is empty or holds a known pre-patch value: the library value, or a value
-  seen in the exports. Anything else is reported as "skipped, custom automation". It
-  only updates the stored string. It does not re-run the automation (no new
-  proficiencies or effects), so apply those by hand or re-add the entry. It never
-  runs automatically. Table notes are added to all matching copies, customised ones included. `revert` only covers library records,
-  not character sheets.
+- **`/fix` from [PF2e Character Fixes](https://github.com/mbastian71/fg-pf2e-character-fixes)** (recommended, from version 0.4.1) compares each sheet
+  with the patched library. It updates actions, rules text and permanent effects, and can undo it.
+- Remove the entry and add it again.
+- `/pf2patch chars` (preview) lists, per character, the copies a patch would change; details go to the console. `/pf2patch chars apply` writes
+  **actions, single fields and table notes** onto those copies, but only where the copy holds a known value from before the patch: the
+  library value, or one seen in the exports. Anything else is reported as "custom values". Notes are added to all matching copies.
+  It never runs by itself, and `revert` doesn't cover character sheets.
+  Automation strings are only counted, not written: without running them, their effects would be missing and nobody would notice.
 
 ## Limits
 

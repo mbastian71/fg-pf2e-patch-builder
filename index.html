@@ -229,10 +229,10 @@ local RECORD_SOURCES = {
 	classfeature = { { "reference.classes", "classfeatures" }, { "class", "classfeatures" } },
 	lookupdata = { "reference.lookupdata", "lookupdata" },
 	lookupfeature = { { "reference.lookupdata", "lookupdata_features" }, { "lookupdata", "lookupdata_features" } },
-	racialtrait = { { "reference.races", "racialtraits" }, { "reference.ancestries", "racialtraits" }, { "ancestries", "racialtraits" } },
+	racialtrait = { { "reference.races", "racialtraits" }, { "reference.ancestries", "racialtraits" }, { "race", "racialtraits" }, { "ancestries", "racialtraits" } },
 	background = { "reference.backgrounds", "background" },
 	item = { "reference.equipment", "reference.weapon", "reference.armor", "reference.magicitems", "reference.newitems", "item" },
-	spell = { "reference.spells", "spell" },
+	spell = { "reference.spells", "spell", "spelldesc" },
 };
 
 -- Bookkeeping fields left out of the action signature (must match SIG_IGNORE in index.html).
@@ -277,14 +277,31 @@ end
 
 local LEDGER = "pf2patch_records";
 
-local function ledgerEntries()
+-- bAll: also those of other owners, with their name.
+local function ledgerEntries(bAll)
 	local aResult = {};
 	for _, node in pairs(call(DB.getChildren, LEDGER) or {}) do
-		if call(DB.getValue, node, "owner", "") == _tInfo.slash then
-			table.insert(aResult, { node = node, path = call(DB.getValue, node, "path", "") or "" });
+		local sOwner = call(DB.getValue, node, "owner", "");
+		if bAll or sOwner == _tInfo.slash then
+			table.insert(aResult, { node = node, path = call(DB.getValue, node, "path", "") or "", owner = sOwner });
 		end
 	end
 	return aResult;
+end
+
+-- The command comes from the campaign's name: after renaming it, or splitting the extension, the old list has another owner.
+local function otherOwners()
+	local tCount, aText = {}, {};
+	for _, rEntry in ipairs(ledgerEntries(true)) do
+		if rEntry.owner ~= _tInfo.slash then
+			tCount[rEntry.owner] = (tCount[rEntry.owner] or 0) + 1;
+		end
+	end
+	for sOwner, n in pairs(tCount) do
+		table.insert(aText, sOwner .. " (" .. n .. ")");
+	end
+	table.sort(aText);
+	return table.concat(aText, ", ");
 end
 
 local function ledgerAdd(tPaths)
@@ -336,7 +353,8 @@ end
 
 -- Index: type -> lowercased name -> list of { node, path, module, parent }.
 -- Only records that live in a module are indexed; campaign records are left alone.
-local function buildIndex(aErrors)
+-- sOnlyModule: just that module's records, after it was opened.
+local function buildIndex(aErrors, sOnlyModule)
 	local tIndex = {};
 	for _, rPatch in ipairs(_aPatches) do
 		local sType = rPatch.recordtype;
@@ -345,7 +363,7 @@ local function buildIndex(aErrors)
 			for _, rFound in ipairs(collectNodes(sType, aErrors)) do
 				local node = rFound.node;
 				local sModule = call(DB.getModule, node) or "";
-				if sModule ~= "" then
+				if sModule ~= "" and (not sOnlyModule or norm(sModule) == norm(sOnlyModule)) then
 					local sName = norm(call(DB.getValue, node, "name", "") or "");
 					if sName ~= "" then
 						tIndex[sType][sName] = tIndex[sType][sName] or {};
@@ -538,7 +556,8 @@ local function writeActions(nodeRecord, aActions)
 	end
 end
 
--- Players tag spell copies, e.g. "*(S) (B) Force Barrage *". Must match stripSpellTags in index.html.
+-- Players tag spell copies, e.g. "*(S) (B) Force Barrage *"; other extensions and bloodlines add "(AE)", "(Rank 3)" or a
+-- remark in brackets at the end. Must match stripSpellTags in index.html.
 local function stripSpellTags(s)
 	s = string.gsub(s or "", "^[%s%*]*", "");
 	local n;
@@ -546,6 +565,9 @@ local function stripSpellTags(s)
 		s, n = string.gsub(s, "^%([^()][^()]?[^()]?%)%s*", "");
 	until n == 0;
 	s = string.gsub(s, "%s*%*+%s*$", "");
+	while string.find(s, "%([^()]*%)%s*$") and not string.find(string.lower(s), "%(modified%)%s*$") do -- "Anima Invocation (Modified)" is a real name
+		s = string.gsub(s, "%s*%([^()]*%)%s*$", "");
+	end
 	return trim(s);
 end
 
@@ -740,11 +762,30 @@ end
 -- Write every patch whose record differs. Returns counts and the errors.
 local function applyAll(sOnlyModule)
 	local aErrors = {};
-	local tIndex = buildIndex(aErrors);
+	local tIndex = buildIndex(aErrors, sOnlyModule);
 	local tCount = { written = 0, same = 0, missing = 0 };
 	local aMissing = {};
 	local tPatched = {};
-	for _, rPatch in ipairs(_aPatches) do
+	-- Two patches can hit the same record, one for any module and one for this module: the specific one counts.
+	local aOrder, tTaken = {}, {};
+	for _, bSpecific in ipairs({ true, false }) do
+		for _, rPatch in ipairs(_aPatches) do
+			if (norm(rPatch.module) ~= "") == bSpecific then
+				table.insert(aOrder, rPatch);
+			end
+		end
+	end
+	local function takes(rPatch, rRec)
+		local sKind = isActionPatch(rPatch) and "actions" or isFieldPatch(rPatch) and "fields" or hasValue(rPatch) and "automation" or "note";
+		local sKey = sKind .. "|" .. rRec.path;
+		if tTaken[sKey] and tTaken[sKey] ~= rPatch then
+			log(string.format("'%s' in %s: the patch with the module filter is used, the other one skipped", rPatch.name, rRec.module));
+			return false;
+		end
+		tTaken[sKey] = rPatch;
+		return true;
+	end
+	for _, rPatch in ipairs(aOrder) do
 		local aMatches = findMatches(tIndex, rPatch, sOnlyModule);
 		if #aMatches == 0 then
 			if not sOnlyModule then
@@ -752,7 +793,13 @@ local function applyAll(sOnlyModule)
 				table.insert(aMissing, rPatch.name);
 			end
 		end
+		local aMine = {};
 		for _, rRec in ipairs(aMatches) do
+			if takes(rPatch, rRec) then
+				table.insert(aMine, rRec);
+			end
+		end
+		for _, rRec in ipairs(aMine) do
 			local bNote, sNoteErr = ensureNote(rRec.node, rPatch);
 			if sNoteErr then
 				table.insert(aErrors, rRec.path .. " (note): " .. sNoteErr);
@@ -812,7 +859,8 @@ local function run(sOnlyModule, bToChat)
 	end
 end
 
-local function revertAll()
+-- bOthers: also what other patch extensions, or this one under a former name, have changed.
+local function revertAll(bOthers)
 	local aErrors = {};
 	local tIndex = buildIndex(aErrors);
 	local nReverted = 0;
@@ -839,7 +887,7 @@ local function revertAll()
 		end
 	end
 	-- Records patched by an earlier version, whose patch this one no longer has.
-	for _, rEntry in ipairs(ledgerEntries()) do
+	for _, rEntry in ipairs(ledgerEntries(bOthers)) do
 		if tKnown[rEntry.path] then
 			call(DB.deleteNode, rEntry.node);
 		elseif call(DB.findNode, rEntry.path) then
@@ -903,8 +951,9 @@ end
 
 -- ── Character copies (opt-in: /pf2patch chars [preview|apply]) ──
 -- Adding a library record to a PC copies it into a charsheet list, without a link
--- back, so library patches only reach entries added afterwards. This updates the
--- stored automation string on existing copies. It never runs the automation.
+-- back, so library patches only reach entries added afterwards. This updates the actions, fields and notes of
+-- existing copies. Automation strings are only counted: writing the text without running it would leave the
+-- effect out, and make the copy look finished.
 
 local CHAR_LISTS = {
 	feat = { "featlist" },
@@ -1006,12 +1055,12 @@ local function isReplaceable(rPatch, sOld)
 end
 
 local function charsCommand(bApply)
-	local tTotal = { change = 0, same = 0, custom = 0 };
+	local tTotal = { change = 0, same = 0, custom = 0, auto = 0 };
 	local aErrors = {};
 	local tChars = call(DB.getChildren, "charsheet") or {};
 	for _, nodeChar in pairs(tChars) do
 		local sChar = call(DB.getValue, nodeChar, "name", "") or "?";
-		local tCount = { change = 0, same = 0, custom = 0 };
+		local tCount = { change = 0, same = 0, custom = 0, auto = 0 };
 		for _, rPatch in ipairs(_aPatches) do
 			for _, rList in ipairs(charEntries(nodeChar, rPatch)) do
 				local sList = rList.list;
@@ -1024,6 +1073,9 @@ local function charsCommand(bApply)
 						local sEntry = call(DB.getValue, nodeEntry, "name", "") or "";
 						if sOld == trim(wantedValue(rPatch)) then
 							tCount.same = tCount.same + 1;
+						elseif not isActionPatch(rPatch) and not isFieldPatch(rPatch) then
+							tCount.auto = tCount.auto + 1;
+							log(string.format('chars: %s / %s has other automation than the patch: "%s"', sChar, sEntry, sOld));
 						elseif not isReplaceable(rPatch, sOld) then
 							tCount.custom = tCount.custom + 1;
 							log(string.format('chars: %s / %s skipped, custom automation "%s"', sChar, sEntry, sOld));
@@ -1043,18 +1095,21 @@ local function charsCommand(bApply)
 				end
 			end
 		end
-		if tCount.change + tCount.custom > 0 then
-			chat(string.format("%s: %d %s, %d skipped (custom automation), %d already set",
-				sChar, tCount.change, bApply and "updated" or "would change", tCount.custom, tCount.same));
+		if tCount.change + tCount.custom + tCount.auto > 0 then
+			chat(string.format("%s: %d %s, %d skipped (custom values), %d already set, %d with other automation",
+				sChar, tCount.change, bApply and "updated" or "would change", tCount.custom, tCount.same, tCount.auto));
 		end
 		for k, v in pairs(tCount) do
 			tTotal[k] = tTotal[k] + v;
 		end
 	end
-	local s = string.format("chars %s: %d %s, %d skipped (custom automation), %d already set, %d errors",
+	local s = string.format("chars %s: %d %s, %d skipped (custom values), %d already set, %d errors",
 		bApply and "apply" or "preview", tTotal.change, bApply and "updated" or "would change", tTotal.custom, tTotal.same, #aErrors);
 	if not bApply and tTotal.change > 0 then
-		s = s .. ". Details in the console; /" .. _tInfo.slash .. " chars apply to write. Automation is not re-run.";
+		s = s .. ". Details in the console; /" .. _tInfo.slash .. " chars apply to write.";
+	end
+	if tTotal.auto > 0 then
+		s = s .. string.format((string.sub(s, -1) == "." and "" or ".") .. " %d entries have other automation than the patch. That isn't changed here: use /fix (PF2e Character Fixes), or remove the entry and add it again.", tTotal.auto);
 	end
 	log(s);
 	chat(s);
@@ -1074,13 +1129,18 @@ function onSlashCommand(_, sParams)
 		charsCommand(false);
 	elseif sCmd == "chars apply" then
 		charsCommand(true);
-	elseif sCmd == "revert" then
-		local nReverted, aErrors, nClosed = revertAll();
+	elseif sCmd == "revert" or sCmd == "revert all" then
+		local nReverted, aErrors, nClosed = revertAll(sCmd == "revert all");
 		_bSuspended = true;
 		local s = string.format("reverted %d records, %d errors. Auto-apply paused until /%s apply or reload.",
 			nReverted, #aErrors, _tInfo.slash);
 		if nClosed > 0 then
 			s = s .. string.format(" %d more are in modules that aren't open: open those and revert again.", nClosed);
+		end
+		local sOthers = sCmd == "revert" and otherOwners() or "";
+		if sOthers ~= "" then
+			s = s .. " Not reverted, because patched by another extension or under a former campaign name: " .. sOthers
+				.. ". /" .. _tInfo.slash .. " revert all undoes those too.";
 		end
 		log(s);
 		chat(s);
@@ -1088,7 +1148,7 @@ function onSlashCommand(_, sParams)
 			Debug.chat(_tInfo.name .. " error: " .. sErr);
 		end
 	else
-		chat("usage: /" .. _tInfo.slash .. " [list|apply|revert|chars preview|chars apply]");
+		chat("usage: /" .. _tInfo.slash .. " [list|apply|revert|revert all|chars preview|chars apply]");
 	end
 end
 
@@ -1130,9 +1190,9 @@ function setup(aPatches, tInfo)
 		_tInfo[k] = v;
 	end
 	_bSetup = true;
-	Comm.registerSlashHandler(_tInfo.slash, onSlashCommand, "[list|apply|revert|chars [preview|apply]]");
+	Comm.registerSlashHandler(_tInfo.slash, onSlashCommand, "[list|apply|revert [all]|chars [preview|apply]]");
 	if _tInfo.slash ~= "pf2patch" then
-		Comm.registerSlashHandler("pf2patch", onSlashCommand, "[list|apply|revert|chars [preview|apply]]");
+		Comm.registerSlashHandler("pf2patch", onSlashCommand, "[list|apply|revert [all]|chars [preview|apply]]");
 	end
 	hookModuleLoad();
 	run(nil, false);
@@ -1272,9 +1332,20 @@ function featCategory(f, classNames, race) {
   return 'Other';
 }
 
-function extractChar(doc, file) {
-  const ch = findPath(doc.documentElement, 'character');
-  if (!ch) throw new Error('no <character> element');
+// /exportchar without a name writes the whole party into one file. Each gets the id "file · name", a single one just "file".
+function extractChars(doc, file) {
+  const all = Array.from(doc.documentElement.children).filter(c => c.tagName === 'character');
+  if (!all.length) throw new Error('no <character> element');
+  const seen = new Set();
+  return all.map((ch, i) => {
+    let id = all.length > 1 ? `${file} · ${txt(ch, 'name', String(i + 1))}` : file;
+    if (seen.has(id)) id += ` (${i + 1})`;
+    seen.add(id);
+    return extractChar(ch, id);
+  });
+}
+
+function extractChar(ch, file) {
   const classes = children(ch, 'classes').map(c => ({ name: txt(c, 'name'), module: linkModule(findPath(c, 'shortcut')) }));
   const classNames = classes.map(c => c.name);
   const race = txt(ch, 'race');
@@ -1355,9 +1426,9 @@ function extractChar(doc, file) {
 // An FG node as { f: [[name, type, value]], l: { list: [node] } }: the shape the
 // runtime writes back with DB.setValue / DB.createChild.
 
-// Players tag spell copies, e.g. "*(S) (B) Force Barrage *".
-// Must match stripSpellTags in patch_runtime.lua.
-const stripSpellTags = n => n.replace(/^[\s*]*(?:\([^()]{1,3}\)\s*)*/, '').replace(/\s*\*+\s*$/, '').trim();
+// Players tag spell copies, e.g. "*(S) (B) Force Barrage *"; other extensions and bloodlines add "(AE)", "(Rank 3)" or a
+// remark in brackets at the end. Must match stripSpellTags in patch_runtime.lua.
+const stripSpellTags = n => n.replace(/^[\s*]*(?:\([^()]{1,3}\)\s*)*/, '').replace(/\s*\*+\s*$/, '').replace(/(?:\s*\((?!modified\))[^()]*\))+\s*$/i, '').trim();
 
 function xmlTree(e) {
   const t = { f: [], l: {} };
@@ -1770,9 +1841,9 @@ async function loadFiles(files) {
       }
       const doc = new DOMParser().parseFromString(text, 'application/xml');
       if (doc.querySelector('parsererror')) throw new Error('not valid XML');
-      const c = extractChar(doc, f.name);
-      project.chars = project.chars.filter(x => x.file !== c.file).concat(c);
-      msgs.push(`${c.name}: ${c.entries.length} entries`);
+      const cs = extractChars(doc, f.name);
+      project.chars = project.chars.filter(x => x.file !== f.name && !x.file.startsWith(`${f.name} · `)).concat(cs);
+      msgs.push(...cs.map(c => `${c.name}: ${c.entries.length} entries`));
       markDirty();
     } catch (err) {
       msgs.push(`${f.name}: ${err.message}`);
@@ -2351,7 +2422,7 @@ function extSettings() {
   return {
     name: e.name.trim() || `PF2e Patches: ${camp}`,
     file: (e.file.trim() || `${slugify(camp)}-patches`).replace(/\.ext$/i, ''),
-    version: e.version.trim() || '0.1.0', author: e.author.trim(), loadorder: e.loadorder.trim(), minrelease: e.minrelease.trim(),
+    version: e.version.trim() || '0.1.0', author: e.author.trim(), loadorder: /^\d+$/.test(e.loadorder.trim()) ? e.loadorder.trim() : '', minrelease: e.minrelease.trim(),
     description: e.description.trim() || `Automation patches for the ${camp} campaign. /pf2patch list|apply|revert|chars`,
     runtime: `PF2Patch_${ident}`, data: `PF2PatchData_${ident}`, slash: `pf2patch_${ident.toLowerCase()}`,
   };
@@ -2381,7 +2452,7 @@ function luaStr(s) {
   return o + '"';
 }
 const xmlEsc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
-  .replace(/[^\x20-\x7e\t\n]/gu, c => `&#${c.codePointAt(0)};`);
+  .replace(/[\x00-\x08\x0b-\x1f]/g, '').replace(/[^\x20-\x7e\t\n]/gu, c => `&#${c.codePointAt(0)};`);
 
 function genPatchData(x, list = includedPatches().list) {
   const lines = [
@@ -2434,9 +2505,6 @@ function genPatchData(x, list = includedPatches().list) {
       continue;
     }
     parts.push(`automation = ${luaStr(p.automation.trim())}`);
-    // Values seen on the exported characters: /pf2patch chars apply may replace these.
-    const orig = r ? [...r.variants.keys()].filter(a => a && a !== p.automation.trim()) : [];
-    if (orig.length) parts.push(`original = { ${orig.map(luaStr).join(', ')} }`);
     lines.push(`\t{ ${parts.join(', ')} },`);
   }
   lines.push('};', '', 'function onInit()', `\t${x.runtime}.setup(aPatches, tInfo);`, 'end', '');
@@ -2544,10 +2612,14 @@ function splitGroups(list, mode) {
   }
   return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 }
-function groupSettings(x, g) {
+// Names without Latin letters, or equal without their accents, still need their own file and script names.
+const shortHash = s => crc32(new TextEncoder().encode(s)).toString(16).padStart(8, '0').slice(0, 6);
+function groupSettings(x, g, groups = []) {
   if (!g) return x;
-  const id = identOf(g);
-  return { ...x, name: `${x.name} (${g})`, file: `${x.file}-${slugify(g)}`, runtime: `${x.runtime}_${id}`, data: `${x.data}_${id}`,
+  const twin = groups.some(([o]) => o !== g && (identOf(o).toLowerCase() === identOf(g).toLowerCase() || slugify(o) === slugify(g)));
+  const h = twin || !/[a-z0-9]/i.test(String(g).normalize('NFKD')) ? shortHash(g) : '';
+  const id = identOf(g) + h;
+  return { ...x, name: `${x.name} (${g})`, file: `${x.file}-${slugify(g)}${h && '-' + h}`, runtime: `${x.runtime}_${id}`, data: `${x.data}_${id}`,
     slash: `${x.slash}_${id.toLowerCase()}`, description: `${x.description} Part: ${g}.` };
 }
 function buildExt(x, list) {
@@ -2569,7 +2641,7 @@ async function exportExt() {
   }
   const files = [];
   for (const [g, l] of groups) {
-    const gx = groupSettings(x, g);
+    const gx = groupSettings(x, g, groups);
     files.push([`${gx.file}.ext`, new Uint8Array(await buildExt(gx, l).arrayBuffer())]);
   }
   download(`${x.file}-${project.ext.split === 'char' ? 'per-character' : 'per-rulebook'}.zip`, makeZip(files));
@@ -2617,15 +2689,15 @@ function renderExport(el) {
     <div id="export-form">
       ${field('name', 'Name', x.name)}${field('file', 'File name', x.file + '.ext')}${field('version', 'Version', '0.1.0')}
       ${field('author', 'Author', '')}${field('description', 'Description', x.description)}
-      ${field('loadorder', 'Load order', 'none (0)')}${field('minrelease', 'Min ruleset release', 'any (21c is release 21.0)')}
+      ${field('loadorder', 'Load order', 'a number; none (0)')}${field('minrelease', 'Min ruleset release', 'any (21c is release 21.0)')}
       <label for="x-split">Patch files</label>
       <select id="x-split" data-ext="split">${Object.entries(SPLITS).map(([k, v]) => `<option value="${k}" ${(e.split || 'one') === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
     </div>
-    ${(e.split === 'book' || e.split === 'char') && list.length ? `<p class="note">Files: ${splitGroups(list, e.split).map(([g, l]) =>
-      `${esc(groupSettings(x, g).file)}.ext (${l.length}, <code>/${esc(groupSettings(x, g).slash)}</code>)`).join(', ')}.
+    ${(e.split === 'book' || e.split === 'char') && list.length ? `<p class="note">Files: ${splitGroups(list, e.split).map(([g, l], _, all) =>
+      `${esc(groupSettings(x, g, all).file)}.ext (${l.length}, <code>/${esc(groupSettings(x, g, all).slash)}</code>)`).join(', ')}.
       ${e.split === 'char' ? 'Shared entries go into each character\'s file. Reverting one file also undoes records the others share.' : ''}
       With several files loaded, use each file's own chat command; <code>/pf2patch</code> reaches only one of them.</p>` : ''}
-    <p class="note">Scripts: <code>${x.runtime}</code> + <code>${x.data}</code>; chat command <code>/pf2patch</code> and <code>/${x.slash}</code> (list · apply · revert · chars preview · chars apply). Host only.</p>
+    <p class="note">Scripts: <code>${x.runtime}</code> + <code>${x.data}</code>; chat command <code>/pf2patch</code> and <code>/${x.slash}</code> (list · apply · revert · revert all · chars preview · chars apply). Host only.</p>
     ${manualHtml()}
     ${dupes.length ? `<p class="warn">⚠ Duplicate patches skipped: ${esc(dupes.join(', '))}</p>` : ''}
     <div class="row-btns"><button class="btn btn-primary" id="x-export">${(e.split === 'book' || e.split === 'char') ? `Export ${splitGroups(list, e.split).length} extensions as .zip (${list.length} patches)` : `Export ${esc(x.file)}.ext (${list.length} patches)`}</button>

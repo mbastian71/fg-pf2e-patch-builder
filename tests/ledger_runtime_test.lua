@@ -43,7 +43,11 @@ local fCmd = load("pf2patch_a", "One");
 check(tFeats.Two.automation == "[X]", "a removed patch is still in the library");
 tFeats.Two.automation = "[X]"; fCmd("revert");
 check(tFeats.One.automation == "" and tFeats.Two.automation == "", "revert undoes the present and the removed patch");
+check(string.find(aSystem[#aSystem], "pf2patch_other (1)", 1, true) and string.find(aSystem[#aSystem], "revert all", 1, true), "records of another owner are named");
 check(string.find(aSystem[#aSystem], "reverted 2 records", 1, true) and string.find(aSystem[#aSystem], "1 more are in modules", 1, true), "closed module reported: " .. aSystem[#aSystem]);
 tOpen.MFar = true; fCmd("revert");
 check(tFeats.Far.automation == "" and count() == 1, "opened again: reverted, only the other extension's entry is left");
+-- The campaign was renamed: the old list has another owner
+tFeats.Two.automation = "[X]"; load("pf2patch_new", "One")("revert"); check(tFeats.Two.automation == "[X]", "revert leaves another owner's records alone");
+load("pf2patch_new", "One")("revert all"); check(tFeats.Two.automation == "" and count() == 0, "revert all undoes them too");
 print(nFail == 0 and "ALL OK" or "FAILED"); os.exit(nFail == 0 and 0 or 1);

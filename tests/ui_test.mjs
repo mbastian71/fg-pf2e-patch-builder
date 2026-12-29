@@ -208,6 +208,24 @@ await page3.waitForFunction(n => document.querySelectorAll('.char-pill').length 
 check(true, 'after a yes the project opens');
 await page2.click('#btn-theme');
 
+// A whole party in one file; names other extensions gave to spell copies; settings that would break the extension
+const partyFile = path.join(outDir, 'party.xml');
+const bodies = files.slice(0, 2).map(f => fs.readFileSync(f, 'utf8').match(/<character>[^]*<\/character>/)[0]);
+fs.writeFileSync(partyFile, `<?xml version="1.0" encoding="utf-8"?>\n<root version="5.0">${bodies.join('')}</root>`);
+const page4 = await freshPage();
+await page4.setInputFiles('#in-chars', partyFile);
+await page4.waitForSelector('.char-pill');
+check((await page4.$$('.char-pill')).length === 2, 'a file with the whole party gives all its characters');
+await page4.setInputFiles('#in-chars', partyFile);
+await page4.waitForTimeout(300);
+check((await page4.$$('.char-pill')).length === 2, '... and loading it again replaces them');
+check(await page4.evaluate(() => ['Bolt (AE)', '(S) Bolt (Rank 3)', 'Bolt (Must Match Your Bloodline)', '*(B) Bolt *'].every(n => stripSpellTags(n) === 'Bolt')
+  && stripSpellTags('Anima Invocation (Modified)') === 'Anima Invocation (Modified)'), 'names of spell copies lead to the record');
+check(await page4.evaluate(() => { const g = [['Анна'], ['Олег'], ['Zoë'], ['Zoe'], ['Alice']], x = extSettings(), s = g.map(([n]) => groupSettings(x, n, g));
+  return new Set(s.map(y => y.file)).size === 5 && new Set(s.map(y => y.slash)).size === 5 && s[4].slash === `${x.slash}_alice`; }), 'split files: every name gets its own file and command');
+check(await page4.evaluate(() => { project.ext.loadorder = 'abc'; const a = extSettings().loadorder; project.ext.loadorder = '12'; const b = extSettings().loadorder;
+  return a === '' && b === '12' && xmlEsc('a\u0001b') === 'ab'; }), 'load order takes numbers only, control characters are dropped');
+
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 await browser.close();
 server.kill();
